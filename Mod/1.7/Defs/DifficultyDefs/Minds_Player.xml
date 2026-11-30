@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <DifficultyDef>
+    <defName>Minds_Player</defName>
+    <threatScale>1</threatScale>
+    <allowBigThreats>true</allowBigThreats>
+    <allowIntroThreats>true</allowIntroThreats>
+    <allowCaveHives>true</allowCaveHives>
+    <allowViolentQuests>true</allowViolentQuests>
+    <predatorsHuntHumanlikes>true</predatorsHuntHumanlikes>
+    <allowTraps>true</allowTraps>
+    <allowTurrets>true</allowTurrets>
+    <allowMortars>true</allowMortars>
+    <allowExtremeWeatherIncidents>true</allowExtremeWeatherIncidents>
+    <colonistMoodOffset>0</colonistMoodOffset>
+    <adaptationEffectFactor>1</adaptationEffectFactor>
+    <scariaRotChance>0.6</scariaRotChance>
+  </DifficultyDef>
+</Defs>

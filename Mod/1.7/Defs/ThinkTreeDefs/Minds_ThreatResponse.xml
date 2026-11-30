@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <ThinkTreeDef>
+    <defName>Minds_ThreatResponse</defName>
+    <insertTag>Humanlike_PostMentalState</insertTag>
+    <insertPriority>90</insertPriority>
+    <thinkRoot Class="WaylithMinds.Minds.ThinkNode_MindsThreatResponse" />
+  </ThinkTreeDef>
+
+  <JobDef>
+    <defName>Minds_Advance</defName>
+    <driverClass>JobDriver_Goto</driverClass>
+    <reportString>advancing.</reportString>
+  </JobDef>
+
+  <JobDef>
+    <defName>Minds_Fallback</defName>
+    <driverClass>JobDriver_Goto</driverClass>
+    <reportString>falling back.</reportString>
+  </JobDef>
+
+  <JobDef>
+    <defName>Minds_Flee</defName>
+    <driverClass>JobDriver_Goto</driverClass>
+    <reportString>fleeing.</reportString>
+  </JobDef>
+
+  <JobDef>
+    <defName>Minds_Hide</defName>
+    <driverClass>JobDriver_Goto</driverClass>
+    <reportString>taking cover.</reportString>
+  </JobDef>
+
+  <JobDef>
+    <defName>Minds_Rescue</defName>
+    <driverClass>JobDriver_Goto</driverClass>
+    <reportString>carrying a downed ally to safety.</reportString>
+    <dropThingBeforeJob>false</dropThingBeforeJob>
+  </JobDef>
+
+</Defs>

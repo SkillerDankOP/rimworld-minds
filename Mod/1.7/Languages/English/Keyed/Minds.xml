@@ -1,0 +1,475 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <Minds_CapacityPlan>I am making room for our supplies.</Minds_CapacityPlan>
+  <Minds_CapacityReason>Our supplies need {0} more usable storage slots.</Minds_CapacityReason>
+  <Minds_MultiplayerRefusedTitle>Minds is disabled</Minds_MultiplayerRefusedTitle>
+  <Minds_MultiplayerRefused>Minds does not run beside {0}. Its pawns decide for themselves, and multiplayer needs every client to reach the same decisions. Remove {0} or WaylithMinds from the mod list and restart.</Minds_MultiplayerRefused>
+  <Minds_TabMind>Mind</Minds_TabMind>
+  <Minds_TabChronicle>Chronicle</Minds_TabChronicle>
+  <Minds_TabNoMind>Nothing remembered yet; this mind takes shape as things happen.</Minds_TabNoMind>
+  <Minds_TabTemperament>Temperament</Minds_TabTemperament>
+  <Minds_TabBiasLegend>From traits, mood and role; the part added by reflections is in parentheses.</Minds_TabBiasLegend>
+  <Minds_TabNoContract>The posture contract did not load.</Minds_TabNoContract>
+  <Minds_TabReflection>Last reflection</Minds_TabReflection>
+  <Minds_TabReflectionLine>{0} ({1} ago), mood {2}\n{3}</Minds_TabReflectionLine>
+  <Minds_TabNone>None.</Minds_TabNone>
+  <Minds_TabWish>Wish</Minds_TabWish>
+  <Minds_TabGoals>Goals</Minds_TabGoals>
+  <Minds_TabGoalLine>{0}: {1} (weight {2}), expires in {3}</Minds_TabGoalLine>
+  <Minds_TabGoalDone>{0}, done</Minds_TabGoalDone>
+  <Minds_TabBecause>Because of: {0}</Minds_TabBecause>
+  <Minds_TabOpinions>Changed opinions</Minds_TabOpinions>
+  <Minds_TabOpinionLine>{0} {1}: {2}</Minds_TabOpinionLine>
+  <Minds_TabMemories>Recent memories</Minds_TabMemories>
+  <Minds_TabMemoryLine>{0}, importance {1}: {2}</Minds_TabMemoryLine>
+  <Minds_TabNoMemories>Nothing remembered yet.</Minds_TabNoMemories>
+
+  <Minds_DayHour>Day {0}, {1}h</Minds_DayHour>
+
+  <Minds_ChronicleTitle>Chronicle</Minds_ChronicleTitle>
+  <Minds_ChronicleNoGame>The chronicle opens once a game is running.</Minds_ChronicleNoGame>
+  <Minds_ChronicleEmpty>No entries match these filters yet.</Minds_ChronicleEmpty>
+  <Minds_ChronicleAll>All</Minds_ChronicleAll>
+  <Minds_ChronicleColony>Colony</Minds_ChronicleColony>
+  <Minds_ChroniclePawnFilter>Pawn: {0}</Minds_ChroniclePawnFilter>
+  <Minds_ChronicleKindFilter>Kind: {0}</Minds_ChronicleKindFilter>
+  <Minds_ChronicleCount>{0} of {1} entries</Minds_ChronicleCount>
+  <Minds_ChronicleExport>Export</Minds_ChronicleExport>
+  <Minds_ChronicleExported>Exported {0} entries to {1}</Minds_ChronicleExported>
+  <Minds_ChronicleExportFailed>The chronicle export failed: {0}</Minds_ChronicleExportFailed>
+  <Minds_ChronicleExportLine>{0} [{1}] {2}: {3}</Minds_ChronicleExportLine>
+  <Minds_ChronicleExportReason>Why: {0}</Minds_ChronicleExportReason>
+  <Minds_ChronicleReason>Why: {0}</Minds_ChronicleReason>
+  <Minds_ChronicleMood>Mood: {0}</Minds_ChronicleMood>
+  <Minds_ChronicleOpinion>Opinion of {0} {1}</Minds_ChronicleOpinion>
+  <Minds_ChronicleGoal>Goal, {0}: {1} (weight {2})</Minds_ChronicleGoal>
+  <Minds_ChronicleKind_reflection>reflection</Minds_ChronicleKind_reflection>
+  <Minds_ChronicleKind_opinion>opinion</Minds_ChronicleKind_opinion>
+  <Minds_ChronicleKind_goal>goal</Minds_ChronicleKind_goal>
+  <Minds_ChronicleKind_wish>wish</Minds_ChronicleKind_wish>
+  <Minds_ChronicleKind_decision>decision</Minds_ChronicleKind_decision>
+  <Minds_ChronicleKind_request>request</Minds_ChronicleKind_request>
+
+  <Minds_TabConcerns>Concerns</Minds_TabConcerns>
+  <Minds_TabConcernsAt>Weighed {0} ({1} ago).</Minds_TabConcernsAt>
+  <Minds_TabConcernLine>{0}: {1} against {2}{3}</Minds_TabConcernLine>
+  <Minds_TabConcernFires>, acts</Minds_TabConcernFires>
+  <Minds_TabConcernAsks>, asks {0}</Minds_TabConcernAsks>
+  <Minds_TabTasks>Tasks</Minds_TabTasks>
+  <Minds_TabTaskLine>{0}, asked by {1}, {2} left</Minds_TabTaskLine>
+  <Minds_TabDecisions>Decisions</Minds_TabDecisions>
+  <Minds_TabDecisionLine>{0}: {1}</Minds_TabDecisionLine>
+
+  <Minds_ConcernKind_bed>own bed</Minds_ConcernKind_bed>
+  <Minds_ConcernKind_shelter>shelter</Minds_ConcernKind_shelter>
+  <Minds_ConcernKind_stockpile>stockpile</Minds_ConcernKind_stockpile>
+  <Minds_ConcernKind_food>food</Minds_ConcernKind_food>
+  <Minds_ConcernKind_hunt>hunting</Minds_ConcernKind_hunt>
+  <Minds_ConcernKind_wood>wood</Minds_ConcernKind_wood>
+  <Minds_ConcernKind_meals>meals</Minds_ConcernKind_meals>
+  <Minds_ConcernKind_kitchen>kitchen</Minds_ConcernKind_kitchen>
+  <Minds_ConcernKind_fuel>stove fuel</Minds_ConcernKind_fuel>
+  <Minds_ConcernKind_workshop>workshop</Minds_ConcernKind_workshop>
+  <Minds_ConcernKind_hospital>hospital and medicine</Minds_ConcernKind_hospital>
+  <Minds_ConcernKind_climate>the coming weather</Minds_ConcernKind_climate>
+  <Minds_ConcernKind_defense>defense</Minds_ConcernKind_defense>
+  <Minds_ConcernKind_threat>threat</Minds_ConcernKind_threat>
+  <Minds_ConcernKind_projects>colony projects</Minds_ConcernKind_projects>
+  <Minds_ConcernKind_mood>colony mood</Minds_ConcernKind_mood>
+  <Minds_ConcernKind_work>own work</Minds_ConcernKind_work>
+  <Minds_ConcernKind_wish>wish</Minds_ConcernKind_wish>
+  <Minds_ConcernKind_rest>bed rest</Minds_ConcernKind_rest>
+  <Minds_ConcernKind_heat>heat</Minds_ConcernKind_heat>
+  <Minds_ConcernKind_role>colony roles</Minds_ConcernKind_role>
+  <Minds_ConcernKind_research>research</Minds_ConcernKind_research>
+  <Minds_ConcernKind_idle>spare time</Minds_ConcernKind_idle>
+  <Minds_ConcernKind_protect>sheltering our goods</Minds_ConcernKind_protect>
+  <Minds_ConcernProtect>our goods lose {0} silver a day to the weather; worst is {1} at {2}/{3} HP, losing {4} a day</Minds_ConcernProtect>
+  <Minds_DoProtect>asked for a sheltered store, {0} silver a day is wasting outside: {1}</Minds_DoProtect>
+  <Minds_ConcernKind_tidy>tidying</Minds_ConcernKind_tidy>
+  <Minds_ConcernTidy>{0} things lie about and {1} messes need sweeping</Minds_ConcernTidy>
+  <Minds_DoTidy>took up {0} because the place was untidy: {1} things about, {2} messes</Minds_DoTidy>
+  <Minds_ConcernKind_craft>own clothes</Minds_ConcernKind_craft>
+  <Minds_ConcernCraft>{0} colonists lack warm clothes, {1} medicine short</Minds_ConcernCraft>
+  <Minds_DoCraft>set a bench to make {0}</Minds_DoCraft>
+  <Minds_ConcernKind_upkeep>the state of the place</Minds_ConcernKind_upkeep>
+  <Minds_ConcernUpkeep>the place needs work</Minds_ConcernUpkeep>
+  <Minds_ConcernUpkeepWhy>{0}: {1}</Minds_ConcernUpkeepWhy>
+  <Minds_ConcernIdeoBuilding>our ideo asks for a {0} ({1})</Minds_ConcernIdeoBuilding>
+  <Minds_ConcernMoreRoom>{0} colonists share {1} of these; the colony needs another</Minds_ConcernMoreRoom>
+  <Minds_ConcernKind_ambition>making the place better</Minds_ConcernKind_ambition>
+  <Minds_ConcernAmbition>the colony has outgrown this</Minds_ConcernAmbition>
+  <Minds_DoAmbition>set to improve the {0}: {1}</Minds_DoAmbition>
+  <Minds_WantBedroom>everyone sleeps in one room; each colonist should have their own</Minds_WantBedroom>
+  <Minds_WantDiningBeauty>the dining room is ugly; it should be pleasant to eat in</Minds_WantDiningBeauty>
+  <Minds_WantRecreation>there is nowhere to unwind but the bedrooms</Minds_WantRecreation>
+  <Minds_WantWorship>our ideo has no room set aside for ritual</Minds_WantWorship>
+  <Minds_WantSpace>the barracks is cramped</Minds_WantSpace>
+  <Minds_WantWorkshop>one bench serves everyone; the colony needs another</Minds_WantWorkshop>
+  <Minds_WantHospitalBeauty>the hospital is bleak</Minds_WantHospitalBeauty>
+  <Minds_WantImpress>the dining room should be worth sitting in</Minds_WantImpress>
+  <Minds_WantBedroomBeauty>the bedrooms are bare</Minds_WantBedroomBeauty>
+  <Minds_WantRecBeauty>the recreation room is bare</Minds_WantRecBeauty>
+  <Minds_WantWorkshopBeauty>the workshop is a shed</Minds_WantWorkshopBeauty>
+  <Minds_WantBedroomSpace>the bedrooms are cells</Minds_WantBedroomSpace>
+  <Minds_WantKitchenBeauty>we cook in a bare room</Minds_WantKitchenBeauty>
+  <Minds_WantHospitalSpace>the hospital is cramped</Minds_WantHospitalSpace>
+  <Minds_WantImpressMore>the dining room should impress a visitor</Minds_WantImpressMore>
+  <Minds_ConcernKind_stone>cutting stone</Minds_ConcernKind_stone>
+  <Minds_ConcernStone>{0} of {1} stone blocks with {2} wood left; build from rock</Minds_ConcernStone>
+  <Minds_DoMine>marked {0} rock for mining</Minds_DoMine>
+  <Minds_DoStonecut>set a bench to cut stone blocks</Minds_DoStonecut>
+  <Minds_DoUpkeep>took on {0}: {1}</Minds_DoUpkeep>
+  <Minds_ConcernCraft>I wear nothing on one layer and a bench could make it</Minds_ConcernCraft>
+  <Minds_DoCraft>set to make a {0} for myself</Minds_DoCraft>
+  <Minds_ConcernIdle>nothing to do for {0} h</Minds_ConcernIdle>
+  <Minds_DoIdleResearch>took up research on {0} rather than stand about</Minds_DoIdleResearch>
+  <Minds_ConcernResearch>no research project was set, with {0} open to start</Minds_ConcernResearch>
+  <Minds_ConcernResearchBench>the colony had no research bench</Minds_ConcernResearchBench>
+  <Minds_ConcernRole>no one held the role of {0}, and {1} suited it best ({2})</Minds_ConcernRole>
+  <Minds_ConcernHeat>{0} hours of the coming day pass my safe heat, up to {1}</Minds_ConcernHeat>
+  <Minds_ConcernHeatOver>the coming day stays under my safe heat</Minds_ConcernHeatOver>
+  <Minds_ConcernBed>I had no bed while the barracks had room</Minds_ConcernBed>
+  <Minds_ConcernShelter>{0} of {1} colonists had no bed</Minds_ConcernShelter>
+  <Minds_ConcernClaim>{0} forbidden items lay near the colony</Minds_ConcernClaim>
+  <Minds_ConcernCorpses>{0} bodies lay near the colony with nowhere to take them</Minds_ConcernCorpses>
+  <Minds_ConcernRecreation>the colony had nothing to play with</Minds_ConcernRecreation>
+  <Minds_ConcernFood>food for {0} days within reach, running out in {2} days and {1} days short before the harvests catch up</Minds_ConcernFood>
+  <Minds_ConcernHunt>food for {0} days, {1} animals marked for hunting</Minds_ConcernHunt>
+  <Minds_ConcernWood>{0} wood in stock and {1} marked, {2} wanted</Minds_ConcernWood>
+  <Minds_ConcernRawFood>no meal for {0} hours with food for {1} days in stock</Minds_ConcernRawFood>
+  <Minds_ConcernMeals>{0} meals in stock of {1} wanted, {2} colonists hungry for hours</Minds_ConcernMeals>
+  <Minds_ConcernKitchen>no kitchen, {0} meals of {1} wanted</Minds_ConcernKitchen>
+  <Minds_ConcernNoCooking>nothing to cook a meal on, {0} meals of {1} wanted</Minds_ConcernNoCooking>
+  <Minds_ConcernFuel>the stove fuel sat at {0} percent</Minds_ConcernFuel>
+  <Minds_ConcernWorkshop>{0} colonists lacked warm clothes and {1} a sound shirt</Minds_ConcernWorkshop>
+  <Minds_ConcernHospital>{0} patients, {1} with a disease, {2} medicine in stock</Minds_ConcernHospital>
+  <Minds_ConcernClimate>{0} of us would spend {1} degree-days too cold and {2} too hot over the next {3} days, the first in {4} days</Minds_ConcernClimate>
+  <Minds_ConcernThreat>the {0} hunted colonists</Minds_ConcernThreat>
+  <Minds_ConcernThreatOver>the danger had passed</Minds_ConcernThreatOver>
+  <Minds_ThreatReasonRaid>{0}, about {1} seconds out; {2} fighting at odds of {3} to 1, an expected {4} colonists lost against {5} if left alone</Minds_ThreatReasonRaid>
+  <Minds_ThreatReasonPredator>the {0} is {1} likely to hunt within {2} hours, and alone its prey stands at odds of {3} to 1</Minds_ThreatReasonPredator>
+  <Minds_ThreatBehind>mustering behind the {0} {1}</Minds_ThreatBehind>
+  <Minds_ThreatAt>mustering on the {0} side</Minds_ThreatAt>
+  <Minds_ThreatHoldInside>holding behind the doors of the {0}</Minds_ThreatHoldInside>
+  <Minds_ThreatRoom>room</Minds_ThreatRoom>
+  <Minds_ThreatShelterAll>bringing {0} colonists inside, away from the approach</Minds_ThreatShelterAll>
+  <Minds_ThreatAvoid>keeping clear of the {0} to the {1}</Minds_ThreatAvoid>
+  <Minds_ThreatStrike>striking the {0} to the {1} before they grow</Minds_ThreatStrike>
+  <Minds_ThreatHuntPredator>marking the {0} for hunting before it hunts {1}</Minds_ThreatHuntPredator>
+  <Minds_ThreatShelterPrey>bringing {0} inside, away from the {1}</Minds_ThreatShelterPrey>
+  <Minds_DirN>north</Minds_DirN>
+  <Minds_DirNE>northeast</Minds_DirNE>
+  <Minds_DirE>east</Minds_DirE>
+  <Minds_DirSE>southeast</Minds_DirSE>
+  <Minds_DirS>south</Minds_DirS>
+  <Minds_DirSW>southwest</Minds_DirSW>
+  <Minds_DirW>west</Minds_DirW>
+  <Minds_DirNW>northwest</Minds_DirNW>
+  <Minds_DirCentre>central</Minds_DirCentre>
+  <Minds_ConcernDining>{0} colonists ate without a table</Minds_ConcernDining>
+  <Minds_ConcernWork>I had never set my own work</Minds_ConcernWork>
+  <Minds_ConcernNightOwl>a night owl, I still slept through the night</Minds_ConcernNightOwl>
+  <Minds_ConcernWish>I wished for it</Minds_ConcernWish>
+  <Minds_ConcernTask>{0} asked: {1}</Minds_ConcernTask>
+  <Minds_ConcernRest>{0} needed care and should rest</Minds_ConcernRest>
+
+  <Minds_RoleSpeaker>speaker for the colony</Minds_RoleSpeaker>
+  <Minds_SpeakerNoLeader>no leader holds the role, so {0} speaks for the colony ({1})</Minds_SpeakerNoLeader>
+  <Minds_SpeakerLeaderAway>the leader {0} cannot act, so {1} speaks for the colony ({2})</Minds_SpeakerLeaderAway>
+  <Minds_SpeakerStanding>social {0}, others' opinion {1}</Minds_SpeakerStanding>
+  <Minds_ChronicleSpeaker>Speaks for the colony.</Minds_ChronicleSpeaker>
+  <Minds_MemorySpeaker>I began to speak for the colony: {0}.</Minds_MemorySpeaker>
+  <Minds_DecisionSpeaker>{0}; speaking for the colony: {1}</Minds_DecisionSpeaker>
+  <Minds_DecisionRole>{0}; decided as {1}</Minds_DecisionRole>
+  <Minds_MemoryDecision>I {0}, because {1}.</Minds_MemoryDecision>
+
+  <Minds_RequestAccepted>Asked {0} to {1}; {0} agreed.</Minds_RequestAccepted>
+  <Minds_RequestRefused>Refused {0}'s request to {1}.</Minds_RequestRefused>
+  <Minds_RequestReason>{0}; {1}</Minds_RequestReason>
+  <Minds_RequestWhy>opinion {0}, mood {1}, traits {2}, acceptance {3}</Minds_RequestWhy>
+  <Minds_MemoryAsked>I asked {0} to {1}, and {0} agreed.</Minds_MemoryAsked>
+  <Minds_MemoryAgreed>{0} asked me to {1}, and I agreed.</Minds_MemoryAgreed>
+  <Minds_MemoryRefused>{0} asked me to {1}, and I refused: {2}.</Minds_MemoryRefused>
+  <Minds_MemoryWasRefused>I asked {0} to {1}, and {0} refused.</Minds_MemoryWasRefused>
+  <Minds_Ask_shelter>lay out beds for the bedless</Minds_Ask_shelter>
+  <Minds_Ask_stockpile>set up a stockpile</Minds_Ask_stockpile>
+  <Minds_Ask_food>tend to the fields</Minds_Ask_food>
+  <Minds_Ask_forage>forage wild food</Minds_Ask_forage>
+  <Minds_Ask_hunt>hunt</Minds_Ask_hunt>
+  <Minds_Ask_wood>cut wood</Minds_Ask_wood>
+  <Minds_Ask_meals>cook first</Minds_Ask_meals>
+  <Minds_Ask_kitchen>build a kitchen</Minds_Ask_kitchen>
+  <Minds_Ask_fuel>refuel the stove</Minds_Ask_fuel>
+  <Minds_Ask_workshop>set up the workshop</Minds_Ask_workshop>
+  <Minds_Ask_hospital>see to the sick</Minds_Ask_hospital>
+  <Minds_Ask_warmth>heat the rooms</Minds_Ask_warmth>
+  <Minds_Ask_cooling>cool the rooms</Minds_Ask_cooling>
+  <Minds_Ask_defense>lead a retreat</Minds_Ask_defense>
+  <Minds_Ask_threat>organize the colony against the threat</Minds_Ask_threat>
+  <Minds_Ask_projects>build a dining room</Minds_Ask_projects>
+  <Minds_Ask_wish>build a {0}</Minds_Ask_wish>
+  <Minds_Ask_rest>stay in bed and rest</Minds_Ask_rest>
+  <Minds_Ask_role>{0}</Minds_Ask_role>
+  <Minds_AskRoleTake>take up the role of {0}</Minds_AskRoleTake>
+  <Minds_AskRoleGive>name {0} the {1}</Minds_AskRoleGive>
+
+  <Minds_DoBed>placed a bed for myself in the barracks</Minds_DoBed>
+  <Minds_DoInstallBed>found a bed lying about and pitched it rather than build one</Minds_DoInstallBed>
+  <Minds_DoBarracks>laid out a barracks with {0} beds</Minds_DoBarracks>
+  <Minds_DoBeds>placed {0} beds in the barracks</Minds_DoBeds>
+  <Minds_DoClaim>claimed {0} forbidden items near the colony</Minds_DoClaim>
+  <Minds_DoDump>set a corpse dump of {0} cells at least {1} cells from the rooms</Minds_DoDump>
+  <Minds_DoRecreation>placed a {0} for recreation</Minds_DoRecreation>
+  <Minds_DoCookingSpot>set up a {0} and a butcher spot to cook on until a kitchen stands</Minds_DoCookingSpot>
+  <Minds_DoHarvest>marked {0} crops for an early harvest</Minds_DoHarvest>
+  <Minds_DoFrostHarvest>marked {0} crops to cut before the frost kills them</Minds_DoFrostHarvest>
+  <Minds_DoStoreFood>made a store of {0} cells under a roof indoors for food spoiling in the open, keeping {1} nutrition</Minds_DoStoreFood>
+  <Minds_DoPreserve>marked {0} cells to roof over food left in the open, keeping {1} nutrition from spoiling</Minds_DoPreserve>
+  <Minds_DoBreakOut>marked the {0} that walled me in for deconstruction</Minds_DoBreakOut>
+  <Minds_ConcernWalledIn>walls closed me into {0} cells with no way to any food</Minds_ConcernWalledIn>
+  <Minds_DoCookMore>raised the meal bills by {0} {1} to cook the raw food before it is needed</Minds_DoCookMore>
+  <Minds_DoRestock>switched {0} fields to {1}, which ripens before the cold</Minds_DoRestock>
+  <Minds_DoField>laid out a field of {0} cells for {1}</Minds_DoField>
+  <Minds_DoGreenhouse>walled a greenhouse of {0} hydroponics basins under a sun lamp, since no open ground would grow a crop</Minds_DoGreenhouse>
+  <Minds_DoSowGreenhouse>set {0} hydroponics basins to grow crops</Minds_DoSowGreenhouse>
+  <Minds_DoForage>marked {0} wild plants for foraging, {1} nutrition</Minds_DoForage>
+  <Minds_DoHuntFirst>took up hunting first</Minds_DoHuntFirst>
+  <Minds_DoHunt>marked {0} animals for hunting</Minds_DoHunt>
+  <Minds_DoArm>went to fetch the {0} to hunt with</Minds_DoArm>
+  <Minds_DoChop>marked {0} trees for cutting</Minds_DoChop>
+  <Minds_DoFuel>took up hauling first to refuel the {0}</Minds_DoFuel>
+  <Minds_DoWorkshop>planned a {0} where it can work</Minds_DoWorkshop>
+  <Minds_DoSeats>planned {0} seats at a table</Minds_DoSeats>
+  <Minds_DoMedicalRoomBeds>planned {0} beds for the sick</Minds_DoMedicalRoomBeds>
+  <Minds_ClimateCold>cold</Minds_ClimateCold>
+  <Minds_ClimateHeat>heat</Minds_ClimateHeat>
+  <Minds_DoClimateWear>asked {0} to put on the {1} before the {2} comes</Minds_DoClimateWear>
+  <Minds_DoClimateCraft>set a bench to make {0} {1} for the coming {2}</Minds_DoClimateCraft>
+  <Minds_DoClimateBuild>placed a {0} in the {1} for the coming {2}</Minds_DoClimateBuild>
+  <Minds_DoClimateRoof>marked {0} cells of roof over the {1}</Minds_DoClimateRoof>
+  <Minds_DoClimatePower>laid power to the {0}</Minds_DoClimatePower>
+  <Minds_DoClimateIdle>stopped feeding the {0}, which the coming weather does not need</Minds_DoClimateIdle>
+  <Minds_DoClimateFeed>went back to feeding the {0} for the coming {1}</Minds_DoClimateFeed>
+  <Minds_DoClimateOff>had the {0} switched off, which did more harm than good</Minds_DoClimateOff>
+  <Minds_DoClimateOn>had the {0} switched back on for the coming {1}</Minds_DoClimateOn>
+  <Minds_DoClimateResearch>turned research to {0}, which brings the {1} we need for the coming {2}</Minds_DoClimateResearch>
+  <Minds_DoWorkKept>looked over my work and kept it as it was</Minds_DoWorkKept>
+  <Minds_DoWork>took my share of the work the colony needs most, changing {0} priorities</Minds_DoWork>
+  <Minds_DoNightOwl>moved my sleep into the day, {0} hours</Minds_DoNightOwl>
+  <Minds_DoRoom>laid out a {0}</Minds_DoRoom>
+  <Minds_DoStove>put a {0} back in the kitchen</Minds_DoStove>
+  <Minds_ConcernKind_amends>making amends</Minds_ConcernKind_amends>
+  <Minds_ConcernAmends>I broke a precept and should sit with it</Minds_ConcernAmends>
+  <Minds_DoAmends>sat down to make amends: {0}</Minds_DoAmends>
+  <Minds_DoBill>added a bill: {0}</Minds_DoBill>
+  <Minds_DoRawFood>opened raw food to {0} colonists and {1} kinds to my meal bills</Minds_DoRawFood>
+  <Minds_DoMealStockpile>set a meal stockpile of {0} cells in the {1}</Minds_DoMealStockpile>
+  <Minds_DoRetireFire>marked the stopgap {0} for removal now that the {1} cooks</Minds_DoRetireFire>
+  <Minds_DoDoctorFirst>took up doctoring first for {0} patients</Minds_DoDoctorFirst>
+  <Minds_DoAskDoctor>asked {0} to help with the patients</Minds_DoAskDoctor>
+  <Minds_DoWardenFirst>took up warden work first for {0} helpless prisoners</Minds_DoWardenFirst>
+  <Minds_ConcernCare>{0} patients waited for care with {1} doctors on hand</Minds_ConcernCare>
+  <Minds_DoCare>raised medical care for {0} colonists to {1}</Minds_DoCare>
+  <Minds_DoRest>asked {0} patients to stay in bed</Minds_DoRest>
+  <Minds_DoHerbal>billed herbal medicine at the {0}</Minds_DoHerbal>
+  <Minds_DoHealroot>marked {0} healroot plants for harvest</Minds_DoHealroot>
+  <Minds_DoMedicalBeds>made {0} hospital beds medical</Minds_DoMedicalBeds>
+  <Minds_DoRelease>ended the retreat, so {0} colonists may go anywhere again</Minds_DoRelease>
+  <Minds_DoEngage>called {1} colonists to fight the {0} together and marked it for hunting, at odds of {2} to 1</Minds_DoEngage>
+  <Minds_DoRetreatHold>ordered a retreat from the {0}, too strong for us at odds of {2} to 1: {1} colonists keep to the rooms until it stops hunting</Minds_DoRetreatHold>
+  <Minds_DoUnmarkThreat>called off its hunt</Minds_DoUnmarkThreat>
+  <Minds_DoRetreatAnimals>kept {0} of our animals in with them</Minds_DoRetreatAnimals>
+  <Minds_DoMedicalSpot>laid down a medical sleeping spot {0}</Minds_DoMedicalSpot>
+  <Minds_SpotIn>in the {0}</Minds_SpotIn>
+  <Minds_NearColony>near the colony</Minds_NearColony>
+  <Minds_DoOpenRescue>cleared the way to fetch {0} downed colonists ({1})</Minds_DoOpenRescue>
+  <Minds_DoRescue>went to carry {0} to a bed</Minds_DoRescue>
+  <Minds_DoTend>went to tend {0}</Minds_DoTend>
+  <Minds_DoFeed>went to feed {0}</Minds_DoFeed>
+  <Minds_DoSubdue>stepped in to subdue {0} without killing</Minds_DoSubdue>
+  <Minds_DoAvoid>backed away from {0}</Minds_DoAvoid>
+  <Minds_DoCalm>went to talk {0} down ({1})</Minds_DoCalm>
+  <Minds_ConcernBreak>{0} was in a {1}</Minds_ConcernBreak>
+  <Minds_DoComfort>went to {0} {1}</Minds_DoComfort>
+  <Minds_ConcernComfort>{0} was at {1} mood, near breaking at {2}</Minds_ConcernComfort>
+  <Minds_DoBury>planned {0} {1} for our dead</Minds_DoBury>
+  <Minds_ConcernBury>{0} of our dead lay unburied and grieved us all</Minds_ConcernBury>
+  <Minds_DoFight>went to fight the {0} with the others</Minds_DoFight>
+  <Minds_ConcernOdds>{0} of us against the {1} at odds of {2} to 1</Minds_ConcernOdds>
+  <Minds_ConcernKidnap>{1} could reach {0} on the ground</Minds_ConcernKidnap>
+  <Minds_ConcernPatient>{0} could not look after themselves and nobody was with them</Minds_ConcernPatient>
+  <Minds_DoPrisonSpot>set a prisoner spot {0}</Minds_DoPrisonSpot>
+  <Minds_DoPrisonCell>marked the prisoner room as a cell again</Minds_DoPrisonCell>
+  <Minds_DoWard>put {0} on warden work first</Minds_DoWard>
+  <Minds_DoCapture>{0} went to capture {1}</Minds_DoCapture>
+  <Minds_DoRecruitMode>set {0} prisoners to attempt recruit</Minds_DoRecruitMode>
+  <Minds_DoWish>built toward my wish: a {0}</Minds_DoWish>
+  <Minds_DoWishFor>placed a {0} that {1} wished for</Minds_DoWishFor>
+  <Minds_DoSiesta>moved my sleep into the hottest hours from {0}h, {1} hours changed</Minds_DoSiesta>
+  <Minds_DoNightSleep>moved my sleep back to the night, {0} hours changed</Minds_DoNightSleep>
+  <Minds_DoResearchBench>placed a research bench in the {0}</Minds_DoResearchBench>
+  <Minds_DoResearch>chose to research {0}, {1}</Minds_DoResearch>
+  <Minds_ResearchNeed_food>since the food would not last to the next harvest</Minds_ResearchNeed_food>
+  <Minds_ResearchNeed_heat>since the cold was coming</Minds_ResearchNeed_heat>
+  <Minds_ResearchNeed_defense>for our defense</Minds_ResearchNeed_defense>
+  <Minds_ResearchNeed_power>for our power</Minds_ResearchNeed_power>
+  <Minds_ResearchNeed_medicine>for our medicine</Minds_ResearchNeed_medicine>
+  <Minds_ResearchNeed_none>as the cheapest open project</Minds_ResearchNeed_none>
+  <Minds_DoRoleSelf>took up the role of {0}</Minds_DoRoleSelf>
+  <Minds_DoRoleAccepted>took up the role of {0} at {1}'s proposal</Minds_DoRoleAccepted>
+  <Minds_DoRoleGiven>named {0} the {1}</Minds_DoRoleGiven>
+  <Minds_DoRolePropose>proposed {0} for the role of {1}</Minds_DoRolePropose>
+
+  <Minds_ChronicleJump>Go</Minds_ChronicleJump>
+  <Minds_ChronicleJumpTip>Move the camera to this line's pawn or place, and select the pawn.</Minds_ChronicleJumpTip>
+  <Minds_ChronicleJumpNone>This line has no pawn or place left to move the camera to.</Minds_ChronicleJumpNone>
+  <Minds_ChronicleFollow>Follow: {0}</Minds_ChronicleFollow>
+  <Minds_ChronicleFollowing>Stop following {0}</Minds_ChronicleFollowing>
+  <Minds_ChronicleFollowNoPawn>Select a pawn first, or jump to a chronicle line about one.</Minds_ChronicleFollowNoPawn>
+  <Minds_ChroniclePlan>Plan overlay: {0}</Minds_ChroniclePlan>
+  <Minds_ChronicleOn>on</Minds_ChronicleOn>
+  <Minds_ChronicleOff>off</Minds_ChronicleOff>
+  <Minds_ChronicleNone>none</Minds_ChronicleNone>
+  <Minds_PlanKind_wall>wall</Minds_PlanKind_wall>
+  <Minds_PlanKind_door>door</Minds_PlanKind_door>
+  <Minds_PlanKind_bed>bed</Minds_PlanKind_bed>
+  <Minds_PlanKind_stockpile>stockpile</Minds_PlanKind_stockpile>
+  <Minds_PlanKind_growing>growing zone</Minds_PlanKind_growing>
+  <Minds_PlanKind_greenhouse>greenhouse</Minds_PlanKind_greenhouse>
+  <Minds_PlanKind_barracks>barracks</Minds_PlanKind_barracks>
+  <Minds_PlanKind_room>room</Minds_PlanKind_room>
+  <Minds_PlanKind_furniture>furniture</Minds_PlanKind_furniture>
+  <Minds_PlanKind_kitchen>kitchen</Minds_PlanKind_kitchen>
+  <Minds_PlanKind_dining>dining and recreation room</Minds_PlanKind_dining>
+  <Minds_PlanKind_hospital>hospital</Minds_PlanKind_hospital>
+  <Minds_PlanKind_researchbench>research bench</Minds_PlanKind_researchbench>
+  <Minds_PlanKind_workshop>workshop</Minds_PlanKind_workshop>
+  <Minds_PlanKind_campfire>campfire</Minds_PlanKind_campfire>
+  <Minds_PlanKind_heater>heater</Minds_PlanKind_heater>
+  <Minds_PlanKind_generator>wood-fired generator</Minds_PlanKind_generator>
+  <Minds_PlanKind_conduit>power conduit</Minds_PlanKind_conduit>
+  <Minds_PlanKind_cooler>passive cooler</Minds_PlanKind_cooler>
+  <Minds_PlanKind_mealstockpile>meal stockpile</Minds_PlanKind_mealstockpile>
+  <Minds_PlanKind_medicalspot>medical sleeping spot</Minds_PlanKind_medicalspot>
+  <Minds_PlanKind_dump>corpse dump</Minds_PlanKind_dump>
+  <Minds_PlanKind_cookfire>cooking fire</Minds_PlanKind_cookfire>
+  <Minds_PlanKind_climate>heating or cooling</Minds_PlanKind_climate>
+
+  <Minds_GoalKind_work>work</Minds_GoalKind_work>
+  <Minds_GoalKind_build>build</Minds_GoalKind_build>
+  <Minds_GoalKind_avoid>avoid</Minds_GoalKind_avoid>
+  <Minds_GoalKind_social>social</Minds_GoalKind_social>
+
+  <Minds_SettingsPolicy>Combat posture policy</Minds_SettingsPolicy>
+  <Minds_SettingsPolicy_vanilla>Vanilla</Minds_SettingsPolicy_vanilla>
+  <Minds_SettingsPolicy_vanilla_Tip>Pawns fight the way the base game decides.</Minds_SettingsPolicy_vanilla_Tip>
+  <Minds_SettingsPolicy_utility>Utility</Minds_SettingsPolicy_utility>
+  <Minds_SettingsPolicy_utility_Tip>Hand-tuned utility scores pick each pawn's combat posture from its temperament.</Minds_SettingsPolicy_utility_Tip>
+  <Minds_SettingsPolicy_mlp>Learned (MLP)</Minds_SettingsPolicy_mlp>
+  <Minds_SettingsPolicy_mlp_Tip>The trained posture network picks each pawn's combat posture from its temperament.</Minds_SettingsPolicy_mlp_Tip>
+  <Minds_SettingsContractMissing>The posture contract did not load, so combat posture stays vanilla. The log has the reason.</Minds_SettingsContractMissing>
+  <Minds_SettingsMlpMissing>The learned policy did not load, so the utility policy decides instead. The log has the reason.</Minds_SettingsMlpMissing>
+  <Minds_SettingsTemperature>Sampling temperature: {0}</Minds_SettingsTemperature>
+  <Minds_SettingsTemperature_Tip>Lower values make pawns take their most likely posture; higher values make them less predictable.</Minds_SettingsTemperature_Tip>
+  <Minds_SettingsPlanner>Colonist decisions</Minds_SettingsPlanner>
+  <Minds_SettingsPlanner_Tip>Each colonist acts on its own concerns a few times a day: it lays out rooms, fields, bills and its own work, asks others for help, and the leader or the colony's speaker makes the colony-wide calls. Work, schedules and bills you set stay yours.</Minds_SettingsPlanner_Tip>
+  <Minds_SettingsStoryteller>Storyteller mode</Minds_SettingsStoryteller>
+  <Minds_StorytellerNoDraft>Colonists decide for themselves when to fight while storyteller mode is on.</Minds_StorytellerNoDraft>
+  <Minds_SettingsStoryteller_Tip>Give up direct control: no drafting, no right-click orders, designation gizmos and bills locked, and the control tabs hidden or read-only. Player controls below sets each tab and lock. Turning it on undrafts everyone.</Minds_SettingsStoryteller_Tip>
+  <Minds_SettingsPlayerControls>Player controls</Minds_SettingsPlayerControls>
+  <Minds_SettingsGizmos>Lock gizmos</Minds_SettingsGizmos>
+  <Minds_SettingsGizmos_Tip>Every gizmo on a selected thing is disabled with a reason: orders, designators, drafting, modded commands. Only view-only gizmos stay usable: room stats, select similar, and this mod's own.</Minds_SettingsGizmos_Tip>
+  <Minds_SettingsInspectTabs>Inspect tabs read-only</Minds_SettingsInspectTabs>
+  <Minds_SettingsInspectTabs_Tip>The health, gear, social, training and other inspect tabs of a selected pawn still draw, tinted, but nothing they offer is applied: drop, equip, consume, operations, medical care and modded buttons included. The Mind tab and the Log tab stay live.</Minds_SettingsInspectTabs_Tip>
+  <Minds_SettingsBills>Workbench bills read-only</Minds_SettingsBills>
+  <Minds_SettingsBills_Tip>The bills tab of a workbench still lists its bills, but adding, pasting, removing, suspending and editing a bill is disabled.</Minds_SettingsBills_Tip>
+  <Minds_SettingsTabs>Bottom-bar tabs</Minds_SettingsTabs>
+  <Minds_SettingsTabs_Tip>Visible keeps the tab, read-only draws it under a dark tint and refuses every change made through it, hidden removes the button and refuses its hotkey. Saved per tab.</Minds_SettingsTabs_Tip>
+  <Minds_SettingsTab_Visible>Visible</Minds_SettingsTab_Visible>
+  <Minds_SettingsTab_ReadOnly>Read-only</Minds_SettingsTab_ReadOnly>
+  <Minds_SettingsTab_Hidden>Hidden</Minds_SettingsTab_Hidden>
+  <Minds_SettingsPlayerControlsReset>Reset tabs to defaults</Minds_SettingsPlayerControlsReset>
+  <Minds_StorytellerNoGizmo>Storyteller mode: the colonists decide what to designate.</Minds_StorytellerNoGizmo>
+  <Minds_StorytellerReadOnly>Read-only: the colonists decide this</Minds_StorytellerReadOnly>
+  <Minds_StorytellerReadOnlyBadge>Read-only</Minds_StorytellerReadOnlyBadge>
+  <Minds_StorytellerRefused>Storyteller mode: the colonists decide what changes.</Minds_StorytellerRefused>
+  <Minds_DeferredDialogLabel>Waiting: {0}</Minds_DeferredDialogLabel>
+  <Minds_DeferredDialogText>This window opened on its own while you watched, so it waits here instead of pausing the game. Open the letter to see it.</Minds_DeferredDialogText>
+  <Minds_ChronicleColonyNamed>{0} named the colony {1} and its home {2}</Minds_ChronicleColonyNamed>
+  <Minds_ChronicleColonyFactionNamed>{0} named the colony {1}</Minds_ChronicleColonyFactionNamed>
+  <Minds_ChronicleColonyNamedReason>Storyteller mode: the player never names the colony.</Minds_ChronicleColonyNamedReason>
+  <Minds_MemoryColonyNamed>I named the colony {0} and our home {1}.</Minds_MemoryColonyNamed>
+  <Minds_SettingsHandCooldown>Hand cooldown: {0}</Minds_SettingsHandCooldown>
+  <Minds_SettingsHandCooldown_Tip>The in-game hours the hand must wait before it may repeat the same intervention: the same incident, another raid, another arrival, another whisper. Off means no cooldown.</Minds_SettingsHandCooldown_Tip>
+  <Minds_SettingsHandBudget>Hand interventions per day: {0}</Minds_SettingsHandBudget>
+  <Minds_SettingsHandBudget_Tip>The most interventions the hand may make in one in-game day; the panel shows how many are left. Off means no limit.</Minds_SettingsHandBudget_Tip>
+  <Minds_SettingsOff>off</Minds_SettingsOff>
+  <Minds_SettingsHours>{0} h</Minds_SettingsHours>
+  <Minds_SettingsNarrative>Model-written narrative</Minds_SettingsNarrative>
+  <Minds_SettingsNarrative_Tip>Colonists reflect and talk through the LLM endpoint below. Without a reachable endpoint the game plays on as before, with no model text, no errors and no pauses. Turning it off also drops requests still waiting for an answer.</Minds_SettingsNarrative_Tip>
+  <Minds_SettingsReflections>Nightly and event reflections</Minds_SettingsReflections>
+  <Minds_SettingsReflections_Tip>Each colonist reflects once a day at night, and a prisoner or guest when they arrive or leave; a reflection writes the chronicle line, opinions, goals, a wish and a whim.</Minds_SettingsReflections_Tip>
+  <Minds_SettingsConversations>Conversations</Minds_SettingsConversations>
+  <Minds_SettingsConversations_Tip>Deep talks, insults, kind words and courtship get two spoken lines in the pawns' Log tabs and the chronicle. When the model falls behind, a talk is skipped rather than answered after the moment passed.</Minds_SettingsConversations_Tip>
+  <Minds_SettingsProvider>Model provider</Minds_SettingsProvider>
+  <Minds_SettingsProvider_local>Local llama-server</Minds_SettingsProvider_local>
+  <Minds_SettingsProvider_local_Tip>tools/llm_server.ps1 serves a GGUF model on 127.0.0.1:9932; nothing leaves this computer and no key is needed.</Minds_SettingsProvider_local_Tip>
+  <Minds_SettingsProvider_openrouter>OpenRouter</Minds_SettingsProvider_openrouter>
+  <Minds_SettingsProvider_openrouter_Tip>Sends prompts to openrouter.ai and is billed per token; the cost of this session shows below. Needs an OpenRouter key in the environment or the Windows Credential Manager.</Minds_SettingsProvider_openrouter_Tip>
+  <Minds_SettingsProvider_custom>Other OpenAI-compatible endpoint</Minds_SettingsProvider_custom>
+  <Minds_SettingsProvider_custom_Tip>Any server with /chat/completions and /models, such as LM Studio or vLLM; type its endpoint, model and key reference below.</Minds_SettingsProvider_custom_Tip>
+  <Minds_SettingsParallel>Requests at once: {0}</Minds_SettingsParallel>
+  <Minds_SettingsParallel_Tip>How many model requests run in parallel. A llama-server with several slots and a remote provider answer more per minute with 2 to 4; one is safest for a server with a single slot.</Minds_SettingsParallel_Tip>
+  <Minds_SettingsKeyNone>No API key is sent.</Minds_SettingsKeyNone>
+  <Minds_SettingsKey_Environment>Key found in the environment variable {0}; it is never saved.</Minds_SettingsKey_Environment>
+  <Minds_SettingsKey_CredentialManager>Key found in the Windows Credential Manager for {0}; it is never saved.</Minds_SettingsKey_CredentialManager>
+  <Minds_SettingsKey_None>No key found for {0}: set that environment variable, store it in the Credential Manager as described below, or write keyring:SERVICE/USER.</Minds_SettingsKey_None>
+  <Minds_SettingsStatusDown>{0} is unreachable, next try in {1} s; the game plays on without model text.</Minds_SettingsStatusDown>
+  <Minds_SettingsStatusUntried>The endpoint has not answered yet this session.</Minds_SettingsStatusUntried>
+  <Minds_SettingsStatusOk>{0} answers, median {1} s, {2} waiting, {3} skipped while behind, {4} dropped as stale, cost {5} USD this session.</Minds_SettingsStatusOk>
+  <Minds_SettingsFloatSpeech>Floating conversation text</Minds_SettingsFloatSpeech>
+  <Minds_SettingsFloatSpeech_Tip>Each conversation line and a changed nightly reflection appear as floating text above the pawn; the conversation also lands in both pawns' Log tabs, which stay even with this off.</Minds_SettingsFloatSpeech_Tip>
+  <Minds_TabEndpointOk>Model server {0} answers</Minds_TabEndpointOk>
+  <Minds_TabEndpointUntried>Model server {0} has not answered yet</Minds_TabEndpointUntried>
+  <Minds_TabEndpointDown>Model server {0} is unreachable, next try in {1}; {2} requests skipped</Minds_TabEndpointDown>
+  <Minds_EndpointDownLabel>The colony is quiet</Minds_EndpointDownLabel>
+  <Minds_EndpointDownText>{0} did not answer, so no colonist could reflect, talk or rate a mod trait. Start your local model server or set the endpoint in Options, Mod settings, Minds. Requests resume on their own once it answers.</Minds_EndpointDownText>
+  <Minds_PlayLogSpeech>{0} to {1}: "{2}" {1} answered: "{3}"</Minds_PlayLogSpeech>
+  <Minds_SettingsTraitClassification>Classify mod traits</Minds_SettingsTraitClassification>
+  <Minds_SettingsTraitClassification_Tip>Traits from other mods that the stat mapping reads as neutral are rated once each through the endpoint, at most twenty per in-game day, and kept in Config/trait_axes_cache.json. Turning it off keeps the cache and trait_axes_override.json in force.</Minds_SettingsTraitClassification_Tip>
+  <Minds_SettingsEndpoint>LLM endpoint (OpenAI compatible)</Minds_SettingsEndpoint>
+  <Minds_SettingsModel>Model</Minds_SettingsModel>
+  <Minds_SettingsModel_Tip>The name is sent with every request exactly as written. A local llama-server from tools/llm_server.ps1 answers to the file name it serves, which the list below shows.</Minds_SettingsModel_Tip>
+  <Minds_SettingsModelRefresh>Look up served models</Minds_SettingsModelRefresh>
+  <Minds_SettingsModelLoading>Asking {0} for its models...</Minds_SettingsModelLoading>
+  <Minds_SettingsModelFailed>No model list from {0}: {1}</Minds_SettingsModelFailed>
+  <Minds_SettingsModelServed>Served models: {0}</Minds_SettingsModelServed>
+  <Minds_SettingsModelPick_Tip>Click to send this model name with every request.</Minds_SettingsModelPick_Tip>
+  <Minds_SettingsModelMore>{0} more are not listed; type one above.</Minds_SettingsModelMore>
+  <Minds_SettingsSectionFailed>The {0} settings could not be drawn ({1}); the log has the details, and the other settings still work.</Minds_SettingsSectionFailed>
+  <Minds_SettingsKeyVariable>API key reference</Minds_SettingsKeyVariable>
+  <Minds_SettingsKeyService>Credential Manager entry</Minds_SettingsKeyService>
+  <Minds_SettingsKeyService_Tip>To keep the key out of environment variables, store it once in the Windows Credential Manager: in a command prompt run cmdkey /generic:{0} /user:{1} /pass:YOUR_KEY, then restart the game. The key reference above is the user name; the key is never saved in the settings.</Minds_SettingsKeyService_Tip>
+  <Minds_SettingsBudget>Reflections per day: {0}</Minds_SettingsBudget>
+  <Minds_SettingsBudget_Tip>The most reflections the colony may request in one day; each one is a call to the LLM endpoint.</Minds_SettingsBudget_Tip>
+  <Minds_SettingsTelemetry>Telemetry log</Minds_SettingsTelemetry>
+  <Minds_SettingsTelemetry_Tip>Writes combat decisions, damage, chronicle lines, reflections and letters to Telemetry in the save data folder, one file per game launch, for trainer/analyze.py.</Minds_SettingsTelemetry_Tip>
+  <Minds_HandRaidNoFaction>No hostile faction can send a raid against this colony.</Minds_HandRaidNoFaction>
+  <Minds_HandRaidNoArrival>No arrival mode fits this raid.</Minds_HandRaidNoArrival>
+  <Minds_HandRaidNoSpawn>No map edge cell suits {0} for this raid.</Minds_HandRaidNoSpawn>
+  <Minds_HandRaidNoPawns>{0} raised no raiders at {1} points.</Minds_HandRaidNoPawns>
+  <Minds_Capability_stock>chose a {0} to wear</Minds_Capability_stock>
+  <Minds_Capability_equip>took up the {0} to fight with</Minds_Capability_equip>
+  <Minds_Capability_recipe>set to make a {0} for myself</Minds_Capability_recipe>
+  <Minds_Capability_install>set to install a {0} for myself</Minds_Capability_install>
+  <Minds_Capability_use>chose a {0} to rest in</Minds_Capability_use>
+  <Minds_CapabilityCold>I need protection from the cold</Minds_CapabilityCold>
+  <Minds_CapabilityRest>I need somewhere effective to rest</Minds_CapabilityRest>
+  <Minds_CapabilityObjective>improve {0}</Minds_CapabilityObjective>
+  <Minds_Capability_remove_apparel>chose to take off the {0}</Minds_Capability_remove_apparel>
+  <Minds_Capability_relocate>chose a more comfortable place</Minds_Capability_relocate>
+  <Minds_Capability_satisfy_need>went to see to my {0}</Minds_Capability_satisfy_need>
+  <Minds_DoAvailableWork>Took up {0} because there was work waiting.</Minds_DoAvailableWork>
+  <Minds_AvailableWorkReason>I was idle and found work I could do.</Minds_AvailableWorkReason>
+</LanguageData>

@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <Minds_PlayerStorytellerLabel>Your Hand</Minds_PlayerStorytellerLabel>
+  <Minds_PlayerStorytellerDescription>No random events at all. Raids, traders, visitors, weather, whispers and omens come only from your hand, through the hand panel at the bottom of the screen. Endgame quests and the gravship signal still arrive on their fixed days.</Minds_PlayerStorytellerDescription>
+  <Minds_PlayerDifficultyLabel>the hand's own</Minds_PlayerDifficultyLabel>
+  <Minds_PlayerDifficultyDescription>Your Hand plays at threat scale 1 with every incident category allowed: the scale is the hand's to spend, not a storyteller's.</Minds_PlayerDifficultyDescription>
+
+  <Minds_HandButtonLabel>hand</Minds_HandButtonLabel>
+  <Minds_HandButtonDescription>Act on the world and on minds: incidents, raids, arrivals, weather, whispers, omens, blessings and curses.</Minds_HandButtonDescription>
+  <Minds_SettingsHandsOff>Hands off</Minds_SettingsHandsOff>
+  <Minds_SettingsHandsOff_Tip>Watch only: the hand button is hidden and no intervention goes through while a vanilla storyteller runs the colony. The colonists still take no orders. Off by default.</Minds_SettingsHandsOff_Tip>
+
+  <Minds_HandTitle>Hand</Minds_HandTitle>
+  <Minds_HandNoMap>The hand needs a map to act on.</Minds_HandNoMap>
+  <Minds_HandThreatPoints>Threat points now: {0}</Minds_HandThreatPoints>
+  <Minds_HandPoints>Points</Minds_HandPoints>
+  <Minds_HandPointsTip>Points for incidents and raids; 0 uses the threat points now.</Minds_HandPointsTip>
+  <Minds_HandTabIncidents>Incidents</Minds_HandTabIncidents>
+  <Minds_HandTabRaid>Raid</Minds_HandTabRaid>
+  <Minds_HandTabWorld>Arrivals and weather</Minds_HandTabWorld>
+  <Minds_HandTabMinds>Minds</Minds_HandTabMinds>
+
+  <Minds_HandCategory_ThreatBig>Big threats</Minds_HandCategory_ThreatBig>
+  <Minds_HandCategory_ThreatSmall>Small threats</Minds_HandCategory_ThreatSmall>
+  <Minds_HandCategory_Misc>Miscellaneous</Minds_HandCategory_Misc>
+  <Minds_HandCategory_FactionArrival>Faction arrivals</Minds_HandCategory_FactionArrival>
+  <Minds_HandCategory_OrbitalVisitor>Orbital visitors</Minds_HandCategory_OrbitalVisitor>
+  <Minds_HandCategory_ShipChunkDrop>Ship chunks</Minds_HandCategory_ShipChunkDrop>
+  <Minds_HandCategory_DiseaseHuman>Human diseases</Minds_HandCategory_DiseaseHuman>
+  <Minds_HandCategory_DiseaseAnimal>Animal diseases</Minds_HandCategory_DiseaseAnimal>
+  <Minds_HandCategory_AllyAssistance>Ally assistance</Minds_HandCategory_AllyAssistance>
+  <Minds_HandCategory_EndGame_ShipEscape>Endgame</Minds_HandCategory_EndGame_ShipEscape>
+  <Minds_HandCategory_GiveQuest>Quests</Minds_HandCategory_GiveQuest>
+  <Minds_HandCategory_DeepDrillInfestation>Deep drill infestations</Minds_HandCategory_DeepDrillInfestation>
+  <Minds_HandCategory_Special>Special</Minds_HandCategory_Special>
+  <Minds_HandCategoryCount>{0} ({1})</Minds_HandCategoryCount>
+  <Minds_HandNoMatch>No incident matches the search.</Minds_HandNoMatch>
+  <Minds_HandFireTip>Click to make it happen now.</Minds_HandFireTip>
+  <Minds_HandUnavailableTip>It cannot happen here right now.</Minds_HandUnavailableTip>
+
+  <Minds_HandFactions>Faction</Minds_HandFactions>
+  <Minds_HandStrategies>Strategy</Minds_HandStrategies>
+  <Minds_HandArrivalModes>Arrival</Minds_HandArrivalModes>
+  <Minds_HandAnyHostile>Any hostile faction</Minds_HandAnyHostile>
+  <Minds_HandAnyFriendly>Any friendly faction</Minds_HandAnyFriendly>
+  <Minds_HandChosenByRaid>Chosen by the raid</Minds_HandChosenByRaid>
+  <Minds_HandSendRaid>Send raid</Minds_HandSendRaid>
+  <Minds_HandTrader>Trader caravan</Minds_HandTrader>
+  <Minds_HandVisitors>Visitors</Minds_HandVisitors>
+  <Minds_HandWeather>Weather</Minds_HandWeather>
+  <Minds_HandWeatherNow>Weather now: {0}</Minds_HandWeatherNow>
+  <Minds_HandWeatherTip>Click to turn the weather.</Minds_HandWeatherTip>
+
+  <Minds_HandPawns>Colonists</Minds_HandPawns>
+  <Minds_HandNoPawns>No colonist on this map.</Minds_HandNoPawns>
+  <Minds_HandWords>Words</Minds_HandWords>
+  <Minds_HandImportance>Importance {0}</Minds_HandImportance>
+  <Minds_HandWhisper>Whisper</Minds_HandWhisper>
+  <Minds_HandWhisperTip>Adds the words as a memory of this colonist.</Minds_HandWhisperTip>
+  <Minds_HandOmen>Omen</Minds_HandOmen>
+  <Minds_HandOmenTip>Seeds this colonist's next reflection with the words, once.</Minds_HandOmenTip>
+  <Minds_HandAxis>Temperament</Minds_HandAxis>
+  <Minds_HandStrength>Strength {0}</Minds_HandStrength>
+  <Minds_HandDays>For {0} days</Minds_HandDays>
+  <Minds_HandBless>Bless</Minds_HandBless>
+  <Minds_HandCurse>Curse</Minds_HandCurse>
+  <Minds_HandPendingOmens>Omens waiting for the next reflection: {0}</Minds_HandPendingOmens>
+  <Minds_HandActiveBias>{0} {1}, {2} left</Minds_HandActiveBias>
+
+  <Minds_HandNoTarget>{0} has no target here.</Minds_HandNoTarget>
+  <Minds_HandCannotFire>{0} cannot happen right now.</Minds_HandCannotFire>
+  <Minds_HandDidNotFire>{0} did not happen.</Minds_HandDidNotFire>
+  <Minds_HandFailed>{0} failed: {1}</Minds_HandFailed>
+  <Minds_HandCannotSend>{0} cannot come here this way: {1}.</Minds_HandCannotSend>
+  <Minds_HandArrivalMismatch>{0} does not arrive by {1}.</Minds_HandArrivalMismatch>
+  <Minds_HandNoText>Write some words first.</Minds_HandNoText>
+  <Minds_HandNoMind>{0} cannot hold a memory.</Minds_HandNoMind>
+  <Minds_HandNoAxis>No temperament axis named {0}.</Minds_HandNoAxis>
+  <Minds_HandBadStrength>The strength must be above 0 and at most {0}.</Minds_HandBadStrength>
+  <Minds_HandBadDays>The days must be above 0 and at most {0}.</Minds_HandBadDays>
+  <Minds_HandNoContract>The posture contract did not load.</Minds_HandNoContract>
+  <Minds_HandDone>Done: {0}</Minds_HandDone>
+
+  <Minds_ChronicleKind_hand>hand</Minds_ChronicleKind_hand>
+  <Minds_HandChronicleIncident>{0}</Minds_HandChronicleIncident>
+  <Minds_HandChronicleIncidentPoints>{0}, {1} points</Minds_HandChronicleIncidentPoints>
+  <Minds_HandChronicleDetails>{0} ({1})</Minds_HandChronicleDetails>
+  <Minds_HandChronicleWeather>The weather turned to {0}</Minds_HandChronicleWeather>
+  <Minds_HandChronicleWhisper>Whispered: {0}</Minds_HandChronicleWhisper>
+  <Minds_HandChronicleOmen>Sent an omen: {0}</Minds_HandChronicleOmen>
+  <Minds_HandChronicleBless>Blessed with {0} {1} for {2} days</Minds_HandChronicleBless>
+  <Minds_HandChronicleCurse>Cursed with {0} {1} for {2} days</Minds_HandChronicleCurse>
+
+  <Minds_HandMemoryIncident>Something happened: {0}.</Minds_HandMemoryIncident>
+  <Minds_HandMemoryWeather>The weather turned to {0}.</Minds_HandMemoryWeather>
+
+  <Minds_HandBudgetLeft>Interventions left today: {0}</Minds_HandBudgetLeft>
+  <Minds_HandBudgetSpent>The hand has spent its interventions for today ({0}); it acts again tomorrow.</Minds_HandBudgetSpent>
+  <Minds_HandCooldown>{0} is resting: {1} left.</Minds_HandCooldown>
+  <Minds_HandHandsOff>The hand is off: this story is being watched, not steered.</Minds_HandHandsOff>
+
+  <Minds_OnboardingLetterTitle>Your hand</Minds_OnboardingLetterTitle>
+  <Minds_OnboardingLetterText>The story is in your hands, so the colonists decide for themselves. They never draft, take no orders, add their own bills, draw their own zones and place their own blueprints.
+
+What you can do is act on the world and on minds. The hand button at the bottom of the screen opens the panel: incidents, raids, arrivals and weather there, whispers that become a memory of one colonist, omens that seed that colonist's next reflection, and blessings or curses that shift a temperament for a while.
+
+The chronicle keeps every intervention and every reflection in order, and the Mind tab on a colonist shows what it remembers, feels about the others and wants next.</Minds_OnboardingLetterText>
+
+  <Minds_HandsOffLetterTitle>Hands off</Minds_HandsOffLetterTitle>
+  <Minds_HandsOffLetterText>The hand is off for this game: the storyteller runs the colony and you watch. Letters and the chronicle are all you see.
+
+The colonists decide for themselves: they never draft, take no orders, add their own bills, draw their own zones and place their own blueprints.
+
+Clear the hands off setting in the mod settings to pick the hand up again.</Minds_HandsOffLetterText>
+
+  <Minds_ScenarioLabel>The storyteller's hand</Minds_ScenarioLabel>
+  <Minds_ScenarioDescription>Three crashlanded survivors and no storyteller: the story is yours. Storyteller mode starts on, Your Hand is the storyteller, and raids, traders, weather, whispers and omens come only from the hand panel.</Minds_ScenarioDescription>
+  <Minds_ScenarioSummary>Crashlanded, with the story in your hands.</Minds_ScenarioSummary>
+  <Minds_ScenPartLabel>storyteller mode</Minds_ScenPartLabel>
+  <Minds_ScenPartDescription>Turns storyteller mode on at the start of the game and gives the storyteller role to Your Hand, the player storyteller.</Minds_ScenPartDescription>
+</LanguageData>

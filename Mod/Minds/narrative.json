@@ -1,0 +1,188 @@
+{
+  "format": "minds-narrative-v1",
+  "budgets": {
+    "conversations_per_day": 10,
+    "beliefs_per_pawn": 24
+  },
+  "endpoint": {
+    "backoff_start_seconds": 5,
+    "backoff_cap_seconds": 300,
+    "stale_hours": {
+      "reflection": 12,
+      "conversation": 3
+    },
+    "max_tokens": {
+      "reflection": 900,
+      "conversation": 200
+    }
+  },
+  "speech": {
+    "stagger_ticks": 75,
+    "gap_ticks": 45,
+    "lines_per_day": 60,
+    "chars": 110,
+    "mote_seconds": 5,
+    "wake_ticks": 30000,
+    "fresh_hours": 1
+  },
+  "cadences": {
+    "schedule_ticks": 250,
+    "prompt_ms_per_schedule": 4,
+    "reflection_hour": 23,
+    "min_new_memories": 3,
+    "max_days_without_reflection": 3,
+    "pair_talk_hours": 6,
+    "rumour_days": 2,
+    "belief_event_hours": 12,
+    "night_hours": [
+      0,
+      5
+    ],
+    "night_work_hours": 2,
+    "fight_samples": 3
+  },
+  "importance": {
+    "social_default": 3,
+    "social": {
+      "Chitchat": 2,
+      "DeepTalk": 4,
+      "KindWords": 4,
+      "Slight": 6,
+      "Insult": 6,
+      "RomanceAttempt": 6,
+      "MarriageProposal": 6,
+      "Breakup": 6
+    },
+    "letter_default": 4,
+    "letter": {
+      "ThreatBig": 7,
+      "ThreatSmall": 7
+    },
+    "death": 9,
+    "quest": 4,
+    "quest_accepter": 6,
+    "talk": {
+      "Insult": 6,
+      "Slight": 5,
+      "DeepTalk": 5,
+      "RomanceAttempt": 6,
+      "MarriageProposal": 8
+    },
+    "talk_whim": 5,
+    "witness": 5,
+    "rumour_min": 4,
+    "rumour_drop": 2,
+    "precept": 6,
+    "precept_witness": 5
+  },
+  "memories": {
+    "talk": "{kind} between {a} and {b}. {a}: \"{line_a}\" {b}: \"{line_b}\"",
+    "hearsay": "{speaker} told me: {text}",
+    "precept": "I broke a precept of my ideo, {precept}: {label}.",
+    "precept_witness": "I saw {name} break a precept of our ideo, {precept}: {label}.",
+    "terms": {
+      "standing": "{name} is my {standing}",
+      "mood": "I felt {mood}",
+      "traits": "and I am {traits}",
+      "unsure": "perhaps {word}"
+    },
+    "cap": 8,
+    "fold": 0.34,
+    "biography_chars": 400
+  },
+  "preferences": {
+    "optimism": 0.5,
+    "window_hours": 0.25,
+    "mood_scale": 100,
+    "threshold": 0.0,
+    "min_samples": 1,
+    "shown": 4,
+    "joy_tries": 3
+  },
+  "social": {
+    "optimism": 0.5,
+    "temperature": 2.0,
+    "floor": 0.15,
+    "fight_penalty": 12.0,
+    "threshold": 0.0,
+    "min_samples": 1,
+    "shown": 3,
+    "entries": 24
+  },
+  "identity": {
+    "conduct": {
+      "pain": [
+        "Pain"
+      ],
+      "violence": [
+        "Execution",
+        "Raiding",
+        "KillingInnocentAnimals"
+      ],
+      "loyalty": [
+        "Apostasy"
+      ],
+      "charity": [
+        "Charity"
+      ]
+    },
+    "max_genes": 6,
+    "precept_chars": 120
+  },
+  "beliefs": {
+    "opposites": {
+      "brave": "cowardly",
+      "lazy": "hard-working",
+      "cruel": "kind",
+      "honest": "sly",
+      "flirtatious": "aloof",
+      "gentle": "rough",
+      "shameless": "prudish"
+    },
+    "witness_radius": 20,
+    "threat_regions": 9,
+    "shown_confidence": 0.1,
+    "flee_jobs": [
+      "Minds_Flee",
+      "Flee",
+      "FleeAndCower"
+    ],
+    "fight_jobs": [
+      "Minds_Advance",
+      "AttackMelee",
+      "AttackStatic",
+      "Wait_Combat"
+    ],
+    "events": {
+      "fled": {
+        "word": "cowardly",
+        "delta": 0.3,
+        "memory": "I saw {subject} flee from the fight."
+      },
+      "fought": {
+        "word": "brave",
+        "delta": 0.3,
+        "memory": "I saw {subject} keep fighting."
+      },
+      "night_work": {
+        "word": "hard-working",
+        "delta": 0.2,
+        "memory": "I saw {subject} work through the night."
+      }
+    },
+    "interactions": {
+      "Insult": {
+        "word": "cruel",
+        "delta": 0.15
+      },
+      "Slight": {
+        "word": "cruel",
+        "delta": 0.1
+      },
+      "KindWords": {
+        "word": "kind",
+        "delta": 0.15
+      }
+    }
+  }
+}

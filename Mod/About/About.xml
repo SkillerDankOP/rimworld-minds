@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Minds</name>
+  <author>SkillerDankOP</author>
+  <packageId>skillerdankop.minds</packageId>
+  <url>https://github.com/SkillerDankOP/rimworld-minds</url>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <modVersion>0.1.0</modVersion>
+  <description>You stop giving orders. Your colonists plan the day, build what the colony lacks, pick their own fights and think back on what happened. You are the storyteller now.
+
+Start: pick the storyteller Your Hand, then use the hand button at the bottom of the screen to step in. With any other storyteller you keep full control until you turn on Storyteller mode in the mod settings.
+
+Pawns: the Mind tab on a colonist shows what it remembers and wants; the Chronicle button lists what the colony reflected on.
+
+Optional language model: reflections, opinions and speech come from an OpenAI-compatible server you run, such as llama.cpp on http://127.0.0.1:9932/v1, the default endpoint. The mod uses the model the server offers. Without a server the colony plays on without model text. A cloud endpoint is opt-in in the mod settings.
+
+Extend: another mod may ship its own Minds/social.json or Minds/compat.json; Minds merges the entries over its own at startup.
+
+Load after Harmony, and after Combat Extended if you use it. Not for multiplayer.</description>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>CETeam.CombatExtended</li>
+  </loadAfter>
+  <incompatibleWith>
+    <li>rwmt.Multiplayer</li>
+  </incompatibleWith>
+</ModMetaData>

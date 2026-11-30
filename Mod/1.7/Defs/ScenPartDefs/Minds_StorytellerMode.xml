@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ScenPartDef>
+    <defName>Minds_StorytellerMode</defName>
+    <category>Fixed</category>
+    <scenPartClass>WaylithMinds.Storytelling.ScenPart_StorytellerMode</scenPartClass>
+    <summaryPriority>100</summaryPriority>
+  </ScenPartDef>
+</Defs>

@@ -1,0 +1,89 @@
+{
+  "format": "minds-whims-v1",
+  "pending_days": 1.0,
+  "retry_hours": 1.0,
+  "max_attempts": 4,
+  "wander_radius": 12,
+  "danger_regions": 9,
+  "critical_jobs": [
+    "BeatFire", "ExtinguishSelf", "ExtinguishFiresNearby", "TendPatient", "FeedPatient", "DeliverFood", "Rescue", "Capture", "Arrest",
+    "TakeWoundedPrisonerToBed", "TakeDownedPawnToBedDrafted", "CarryDownedPawnDrafted", "CarryToPrisonerBedDrafted", "CarryDownedPawnToExit",
+    "CarryToCryptosleepCasket", "CarryToCryptosleepCasketDrafted", "TakeToBedToOperate", "BringBabyToSafety", "Flee", "FleeAndCower"
+  ],
+  "targets": {
+    "none": "no target",
+    "pawn": "a name from PEOPLE YOU KNOW",
+    "work": "a work type",
+    "build": "a build target"
+  },
+  "whims": [
+    {
+      "kind": "wander", "description": "take a long walk alone to clear your head", "target": "none", "needs_target": false,
+      "cooldown_days": 1, "hours": [7, 20], "joy": "GoForWalk", "job": "GotoWander", "importance": 3,
+      "memory": "I went for a long walk alone: {reason}"
+    },
+    {
+      "kind": "visit", "description": "seek someone out for a long talk", "target": "pawn", "needs_target": true,
+      "cooldown_days": 1, "hours": [8, 21], "job": "Minds_WhimSocial", "interaction": "DeepTalk", "importance": 4,
+      "memory": "I sought out {target} for a long talk: {reason}", "target_memory": "{actor} sought me out for a long talk."
+    },
+    {
+      "kind": "gift", "description": "give someone a small present", "target": "pawn", "needs_target": true,
+      "cooldown_days": 2, "hours": [8, 21], "job": "Minds_WhimSocial", "interaction": "KindWords",
+      "items": ["Chocolate", "Beer", "Jade", "Gold", "Silver"], "count": 5, "importance": 5,
+      "memory": "I gave {target} {item}: {reason}", "target_memory": "{actor} gave me {item}."
+    },
+    {
+      "kind": "confront", "description": "confront someone who wronged you; it may come to blows", "target": "pawn", "needs_target": true,
+      "cooldown_days": 2, "hours": [8, 21], "job": "Insult", "interaction": "Insult", "fight_chance_factor": 15, "importance": 6,
+      "memory": "I confronted {target}: {reason}", "target_memory": "{actor} came to confront me."
+    },
+    {
+      "kind": "avoid", "description": "keep away from someone for a while", "target": "pawn", "needs_target": true,
+      "cooldown_days": 3, "hours": [0, 24], "effect": "avoid", "effect_days": 2, "interaction_chance": 0.2, "importance": 4,
+      "memory": "I decided to keep away from {target}: {reason}", "target_memory": "{actor} has been keeping away from me."
+    },
+    {
+      "kind": "court", "description": "try to win someone's heart", "target": "pawn", "needs_target": true,
+      "cooldown_days": 3, "hours": [10, 22], "job": "TryRomance", "fallback_job": "Minds_WhimSocial", "interaction": "RomanceAttempt", "importance": 6,
+      "memory": "I tried to win {target}'s heart: {reason}", "target_memory": "{actor} tried to win my heart."
+    },
+    {
+      "kind": "propose", "description": "ask your lover to marry you", "target": "pawn", "needs_target": true,
+      "cooldown_days": 5, "hours": [10, 22], "job": "Minds_WhimSocial", "interaction": "MarriageProposal", "importance": 8,
+      "memory": "I asked {target} to marry me: {reason}", "target_memory": "{actor} asked me to marry them."
+    },
+    {
+      "kind": "quit_work", "description": "stop doing one kind of work for a day", "target": "work", "needs_target": false,
+      "cooldown_days": 3, "hours": [6, 12], "effect": "quit_work", "effect_days": 1,
+      "protected_work": ["Firefighter", "Patient", "PatientBedRest", "BasicWorker"], "importance": 4,
+      "memory": "I stopped {item} for a day: {reason}"
+    },
+    {
+      "kind": "start_project", "description": "start a building project you care about", "target": "build", "needs_target": true,
+      "cooldown_days": 2, "hours": [6, 20], "effect": "build_wish", "wish_weight": 0.8, "importance": 4,
+      "memory": "I set my mind on building a {item}: {reason}"
+    },
+    {
+      "kind": "pray", "description": "pray or meditate in quiet", "target": "none", "needs_target": false,
+      "cooldown_days": 1, "hours": [6, 22], "joy": "Pray", "job": "Pray", "importance": 3,
+      "memory": "I prayed alone: {reason}"
+    },
+    {
+      "kind": "feast", "description": "treat yourself to the finest meal there is", "target": "none", "needs_target": false,
+      "cooldown_days": 2, "hours": [11, 21], "job": "Ingest", "importance": 3,
+      "memory": "I treated myself to {item}: {reason}"
+    },
+    {
+      "kind": "steal", "description": "secretly take something valuable, from someone or from the stores", "target": "pawn", "needs_target": false,
+      "cooldown_days": 3, "hours": [0, 24], "job": "TakeFromOtherInventory", "fallback_job": "TakeInventory",
+      "items": ["Gold", "Jade", "Silver"], "count": 10, "importance": 6,
+      "memory": "I secretly took {item}: {reason}", "target_memory": "Some of my things went missing."
+    },
+    {
+      "kind": "leave", "description": "think seriously about leaving the colony for good", "target": "none", "needs_target": false,
+      "cooldown_days": 5, "hours": [0, 24], "effect": "leave", "importance": 7,
+      "memory": "I thought hard about leaving the colony: {reason}"
+    }
+  ]
+}

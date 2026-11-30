@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <Minds_ConcernKind_ritual>holding a ritual</Minds_ConcernKind_ritual>
+  <Minds_Ask_ritual>hold the ritual our ideoligion offers</Minds_Ask_ritual>
+  <Minds_ConcernRitual>our ideoligion has a ritual we could hold</Minds_ConcernRitual>
+  <Minds_ConcernRitualOpen>{0} is open to us: {1}</Minds_ConcernRitualOpen>
+  <Minds_RitualWhy_obligation>the ideoligion expects it now</Minds_RitualWhy_obligation>
+  <Minds_RitualWhy_mood>spirits are low, the colony's mood stands at {0}%</Minds_RitualWhy_mood>
+  <Minds_DoRitual>called {1} together for {0}, since {2}</Minds_DoRitual>
+  <Minds_IdeoChanged>{0} came to believe in {1}, leaving {2}.</Minds_IdeoChanged>
+  <Minds_IdeoChangedReason>they turned away from {0}</Minds_IdeoChangedReason>
+  <Minds_MemoryIdeoChanged>I came to believe in {0} and left {1} behind.</Minds_MemoryIdeoChanged>
+  <Minds_PreceptSteer>Weighed {0} against our values: {1} would cost about {2} mood.</Minds_PreceptSteer>
+  <Minds_PreceptSeek>Weighed {0} against our values: {1} makes it worth about {2} mood.</Minds_PreceptSeek>
+  <Minds_PreceptUnwilling>Will not take up {0}: {1} forbids it.</Minds_PreceptUnwilling>
+  <Minds_PreceptDuty>Counts {0} as the duty of the {1}.</Minds_PreceptDuty>
+  <Minds_PreceptReason>fit for {0} moved by {1} skill levels</Minds_PreceptReason>
+  <Minds_ChronicleKind_values>values</Minds_ChronicleKind_values>
+  <Minds_ChronicleKind_belief>belief</Minds_ChronicleKind_belief>
+  <Minds_TabValues>Ideoligion</Minds_TabValues>
+  <Minds_TabValueLine>{0}: {1}</Minds_TabValueLine>
+</LanguageData>

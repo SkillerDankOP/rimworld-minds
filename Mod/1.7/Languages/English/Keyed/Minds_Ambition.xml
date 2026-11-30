@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <Minds_ChronicleKind_ambition>ambition</Minds_ChronicleKind_ambition>
+  <Minds_Ambition_mastery>master {0}</Minds_Ambition_mastery>
+  <Minds_Ambition_guardian>be able to protect the others with {0}</Minds_Ambition_guardian>
+  <Minds_Ambition_comfort>live in a {0} room</Minds_Ambition_comfort>
+  <Minds_Ambition_bond>grow close to {0}</Minds_Ambition_bond>
+  <Minds_Ambition_devotion>live the faith of {0}</Minds_Ambition_devotion>
+  <Minds_Ambition_aspiration>{0}</Minds_Ambition_aspiration>
+
+  <Minds_AmbitionFormed>{0} set their heart on one thing, to {1}.</Minds_AmbitionFormed>
+  <Minds_AmbitionFormed_bold>{0} declared they will {1}, and soon.</Minds_AmbitionFormed_bold>
+  <Minds_AmbitionFormed_warm>{0} told the others they hope to {1}.</Minds_AmbitionFormed_warm>
+  <Minds_AmbitionFormed_cold>{0} decided, without telling anyone, to {1}.</Minds_AmbitionFormed_cold>
+  <Minds_AmbitionFormed_anxious>{0} quietly wondered if they could ever {1}.</Minds_AmbitionFormed_anxious>
+  <Minds_AmbitionFormed_grim>{0} has one thing left to want: to {1}.</Minds_AmbitionFormed_grim>
+  <Minds_AmbitionFormed_devout>{0} vowed before their faith to {1}.</Minds_AmbitionFormed_devout>
+
+  <Minds_AmbitionProgress>{0} is halfway to the goal to {1} ({2}%).</Minds_AmbitionProgress>
+  <Minds_AmbitionProgress_bold>{0} is pushing hard to {1}, {2}% there.</Minds_AmbitionProgress_bold>
+  <Minds_AmbitionProgress_warm>{0} shared that they are {2}% of the way to {1}.</Minds_AmbitionProgress_warm>
+  <Minds_AmbitionProgress_cold>{0} keeps working, {2}% of the way to {1}.</Minds_AmbitionProgress_cold>
+  <Minds_AmbitionProgress_anxious>{0} dares to think they might {1} after all, {2}% there.</Minds_AmbitionProgress_anxious>
+  <Minds_AmbitionProgress_grim>{0} grinds on, {2}% of the way to {1}.</Minds_AmbitionProgress_grim>
+  <Minds_AmbitionProgress_devout>{0} gives thanks for the progress to {1}, {2}% there.</Minds_AmbitionProgress_devout>
+
+  <Minds_AmbitionFulfilled>{0} achieved what they wanted: to {1}.</Minds_AmbitionFulfilled>
+  <Minds_AmbitionFulfilled_bold>{0} did it, as they said they would: they {1} now.</Minds_AmbitionFulfilled_bold>
+  <Minds_AmbitionFulfilled_warm>{0} beamed at everyone: they managed to {1}.</Minds_AmbitionFulfilled_warm>
+  <Minds_AmbitionFulfilled_cold>{0} noted, flatly, that they had managed to {1}.</Minds_AmbitionFulfilled_cold>
+  <Minds_AmbitionFulfilled_anxious>{0} can hardly believe it: they managed to {1}.</Minds_AmbitionFulfilled_anxious>
+  <Minds_AmbitionFulfilled_grim>{0} finally managed to {1}. It is something.</Minds_AmbitionFulfilled_grim>
+  <Minds_AmbitionFulfilled_devout>{0} sees the hand of their faith in it: they managed to {1}.</Minds_AmbitionFulfilled_devout>
+
+  <Minds_AmbitionAbandoned>{0} gave up on the wish to {1}.</Minds_AmbitionAbandoned>
+  <Minds_AmbitionAbandoned_bold>{0} has set aside the plan to {1}, for now.</Minds_AmbitionAbandoned_bold>
+  <Minds_AmbitionAbandoned_warm>{0} admitted they no longer hope to {1}.</Minds_AmbitionAbandoned_warm>
+  <Minds_AmbitionAbandoned_cold>{0} dropped the plan to {1} without a word.</Minds_AmbitionAbandoned_cold>
+  <Minds_AmbitionAbandoned_anxious>{0} decided they were never going to {1}.</Minds_AmbitionAbandoned_anxious>
+  <Minds_AmbitionAbandoned_grim>{0} stopped pretending they could {1}.</Minds_AmbitionAbandoned_grim>
+  <Minds_AmbitionAbandoned_devout>{0} accepted that it is not their path to {1}.</Minds_AmbitionAbandoned_devout>
+
+  <Minds_AmbitionMemoryFormed>I want to {0}.</Minds_AmbitionMemoryFormed>
+  <Minds_AmbitionMemoryProgress>I am getting closer to my goal to {0}.</Minds_AmbitionMemoryProgress>
+  <Minds_AmbitionMemoryFulfilled>I achieved my ambition to {0}.</Minds_AmbitionMemoryFulfilled>
+  <Minds_AmbitionMemoryAbandoned>I gave up on my ambition to {0}.</Minds_AmbitionMemoryAbandoned>
+  <Minds_AmbitionSayFulfilled>I did it! I {0} now.</Minds_AmbitionSayFulfilled>
+  <Minds_AmbitionSayAbandoned>I'll never {0}...</Minds_AmbitionSayAbandoned>
+  <Minds_AmbitionSummary>{0} ({1}%)</Minds_AmbitionSummary>
+
+  <Minds_AmbitionWhy_passion>it is their passion</Minds_AmbitionWhy_passion>
+  <Minds_AmbitionWhy_skill>they are already good at it</Minds_AmbitionWhy_skill>
+  <Minds_AmbitionWhy_backstory>their past trained them for it</Minds_AmbitionWhy_backstory>
+  <Minds_AmbitionWhy_nature>it is in their nature</Minds_AmbitionWhy_nature>
+  <Minds_AmbitionWhy_best>nobody in the colony does it better</Minds_AmbitionWhy_best>
+  <Minds_AmbitionWhy_faith>their ideoligion values it</Minds_AmbitionWhy_faith>
+  <Minds_AmbitionWhy_faith_against>despite what their ideoligion holds</Minds_AmbitionWhy_faith_against>
+  <Minds_AmbitionWhy_psyche>it fits their personality</Minds_AmbitionWhy_psyche>
+  <Minds_AmbitionWhy_experience>what they have lived through</Minds_AmbitionWhy_experience>
+  <Minds_AmbitionWhy_temperament>their temperament</Minds_AmbitionWhy_temperament>
+  <Minds_AmbitionWhy_expectation>they expect better</Minds_AmbitionWhy_expectation>
+  <Minds_AmbitionWhy_need>their needs go unmet</Minds_AmbitionWhy_need>
+  <Minds_AmbitionWhy_relation>they are family or partners</Minds_AmbitionWhy_relation>
+  <Minds_AmbitionWhy_friend>they are friends</Minds_AmbitionWhy_friend>
+  <Minds_AmbitionWhy_certainty>their faith is strong</Minds_AmbitionWhy_certainty>
+  <Minds_AmbitionWhy_role>their role in the ideoligion</Minds_AmbitionWhy_role>
+  <Minds_AmbitionWhy_rituals>the rituals of their faith</Minds_AmbitionWhy_rituals>
+  <Minds_AmbitionWhy_aspiration>a lifelong aspiration</Minds_AmbitionWhy_aspiration>
+  <Minds_AmbitionWhy_none>no single reason</Minds_AmbitionWhy_none>
+
+  <Minds_WantBackedBy>{0}, as {1} hope</Minds_WantBackedBy>
+  <Minds_TabAmbitions>Ambitions</Minds_TabAmbitions>
+  <Minds_TabAmbitionLine>{0}: {1}%, {2}</Minds_TabAmbitionLine>
+  <Minds_TabAmbitionPast>{0}: {1}</Minds_TabAmbitionPast>
+  <Minds_TabVoice>Voice</Minds_TabVoice>
+
+  <Minds_Tone_bold>boldly</Minds_Tone_bold>
+  <Minds_Tone_warm>warmly</Minds_Tone_warm>
+  <Minds_Tone_cold>coolly</Minds_Tone_cold>
+  <Minds_Tone_anxious>anxiously</Minds_Tone_anxious>
+  <Minds_Tone_grim>grimly</Minds_Tone_grim>
+  <Minds_Tone_devout>devoutly</Minds_Tone_devout>
+</LanguageData>

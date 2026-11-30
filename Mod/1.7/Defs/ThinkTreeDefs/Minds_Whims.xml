@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <ThinkTreeDef>
+    <defName>Minds_Whims</defName>
+    <insertTag>Humanlike_PreMain</insertTag>
+    <insertPriority>40</insertPriority>
+    <thinkRoot Class="WaylithMinds.Narrative.ThinkNode_MindsWhim" />
+  </ThinkTreeDef>
+
+  <JobDef>
+    <defName>Minds_WhimSocial</defName>
+    <driverClass>WaylithMinds.Narrative.JobDriver_MindsWhimSocial</driverClass>
+    <reportString>seeking out TargetA.</reportString>
+  </JobDef>
+
+</Defs>

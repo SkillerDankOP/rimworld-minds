@@ -1,0 +1,79 @@
+{
+  "format": "minds-room-specs-v1",
+  "work": {
+    "def": "Effort per unit in work ticks where the game exposes no stat for it: roof_cell is JobDriver_AffectRoof's work for one roof cell, decorate_piece is the work one decoration costs",
+    "roof_cell": 65,
+    "decorate_piece": 200
+  },
+  "storage": {
+    "def": "When a stockpile or storage building earns a roof proposal: the share of its cells without a roof from which roofing pays off and the market value of the goods that deteriorate there below which it does not; storage space itself is the capacity planner's",
+    "unroofed_share": 0.25,
+    "min_deteriorating_value": 50
+  },
+  "rooms": {
+    "def": "One entry per RoomRoleDef defName: space, impressiveness, beauty and cleanliness name the lowest vanilla score stage the role may sit in, resolved from that RoomStatDef's scoreStages; residents_per_bed is how many colonists one bed slot serves; split_residents is the resident count above which a barracks is split into bedrooms, 0 for roles that are never split",
+    "Bedroom": {
+      "def": "A bedroom holds a bed per resident and is kept livable: average space, dull impressiveness, neutral beauty, clean floors",
+      "space": "average-sized",
+      "impressiveness": "dull",
+      "beauty": "neutral",
+      "cleanliness": "clean",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    },
+    "Barracks": {
+      "def": "A barracks is tolerated while it is tight and dull but not cramped and hideous, and is split into bedrooms once more colonists share it than split_residents",
+      "space": "rather tight",
+      "impressiveness": "dull",
+      "beauty": "neutral",
+      "cleanliness": "clean",
+      "residents_per_bed": 1,
+      "split_residents": 3
+    },
+    "DiningRoom": {
+      "def": "A dining room carries the mood of every meal: average space, dull impressiveness, neutral beauty, clean floors",
+      "space": "average-sized",
+      "impressiveness": "dull",
+      "beauty": "neutral",
+      "cleanliness": "clean",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    },
+    "Kitchen": {
+      "def": "A kitchen is judged on the floors food is cooked on: clean floors and rather tight space, beauty and impressiveness left at the bottom stages",
+      "space": "rather tight",
+      "impressiveness": "awful",
+      "beauty": "hideous",
+      "cleanliness": "clean",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    },
+    "Hospital": {
+      "def": "A hospital keeps infection down: clean floors, rather tight space, neutral beauty, dull impressiveness",
+      "space": "rather tight",
+      "impressiveness": "dull",
+      "beauty": "neutral",
+      "cleanliness": "clean",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    },
+    "Workshop": {
+      "def": "A workshop only needs to be workable: rather tight space, slightly dirty floors, neutral beauty, dull impressiveness",
+      "space": "rather tight",
+      "impressiveness": "dull",
+      "beauty": "neutral",
+      "cleanliness": "slightly dirty",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    },
+    "Storeroom": {
+      "def": "A storeroom is judged on room to stack and nothing else: average space, the bottom beauty and impressiveness stages, dirty floors allowed",
+      "space": "average-sized",
+      "impressiveness": "awful",
+      "beauty": "hideous",
+      "cleanliness": "very dirty",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    }
+  }
+}

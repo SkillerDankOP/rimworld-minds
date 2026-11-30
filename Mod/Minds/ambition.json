@@ -1,0 +1,91 @@
+{
+  "format": "minds-ambition-v2",
+  "def": "Source/Narrative/Ambitions.cs holds each colonist's personal ambitions; Source/Colony/Ambition.cs turns the wants they back into room proposals. A want names the room role and score stage it is satisfied by (room) or the role at all (room_absent), the stage and colonist count that make it affordable, the ambition families that back it (for) and the backing it needs (support, want_support when absent); count_per adds one room per that many colonists; a mastery ambition backs only the rooms its skill's benches work best in",
+  "personal": {
+    "def": "a colonist holds up to held ambitions of distinct families, each sampled from a softmax over candidate scores with temperature, never below min_score; an ambition is reviewed every review_ticks, fulfilled when its metric reaches the goal, abandoned when its progress stalls for stall_days, and not taken again for cooldown_days; mastery and guardian ambitions add a work goal of goal_weight times the ambition's weight that lasts goal_hours past each review; kept settled ambitions stay for the Mind tab and the prompt",
+    "held": 2,
+    "temperature": 0.35,
+    "min_score": 0.25,
+    "review_ticks": 15000,
+    "stall_days": 8,
+    "cooldown_days": 6,
+    "goal_weight": 0.6,
+    "goal_hours": 30,
+    "memory_importance": 5,
+    "kept": 6,
+    "want_support": 0.5,
+    "aspirations_def": "an aspiration a loaded mod keeps for the colonist (compat.json aspiration_adapters) is held as an ambition of family aspiration with aspiration_weight, pursued through the drive its def maps to and fulfilled when the mod marks it complete; it never stalls, and the colonist then forms at most held_with_aspirations ambitions of its own",
+    "held_with_aspirations": 1,
+    "aspiration_weight": 0.8,
+    "families": {
+      "mastery": {
+        "def": "become better at a skill: the goal is levels above the current level, at most max_level; sources score passion, level, backstory skill gains, trait and gene aptitudes per level, being the colony's best, the ideo's forecast for the skill's work per skill level of fit, and personality facets",
+        "sources": {"passion_major": 1.0, "passion_minor": 0.55, "level": 0.03, "backstory": 0.06, "aptitude": 0.06, "rank_first": 0.2, "precept": 0.06},
+        "levels": 3,
+        "max_level": 20
+      },
+      "guardian": {
+        "def": "become someone who can protect the others: the goal is levels in the best of the listed combat skills; sources score recent wounds, deaths and raids remembered, the temperament axes weighted under axes, and personality facets",
+        "sources": {"memory": 0.2, "axis": 0.8},
+        "memory_kinds": ["damage", "death", "tale"],
+        "axes": {"bravery": 0.6, "loyalty": 0.4, "aggression": 0.3},
+        "skills": ["Shooting", "Melee"],
+        "levels": 2,
+        "max_level": 20
+      },
+      "comfort": {
+        "def": "live somewhere better: the goal is the next score stage of stat in the colonist's own room, at least stage index floor; sources score the expectation level, how unmet the listed needs are, the words of the colonist's trait descriptions, and personality facets",
+        "sources": {"expectation": 0.12, "need_low": 0.5, "keyword": 0.6},
+        "needs": ["Beauty", "Comfort", "RoomSize"],
+        "keywords": {"impressive": 0.6, "luxury": 0.5, "luxurious": 0.5, "wealth": 0.3, "beauty": 0.3, "beautiful": 0.3, "comfort": 0.3, "comfortable": 0.3, "spacious": 0.3, "jealous": 0.3, "unimpressive": -0.9, "simple": -0.3, "austere": -0.5},
+        "stat": "Impressiveness",
+        "floor": 3
+      },
+      "bond": {
+        "def": "grow closer to one colonist: the goal is opinion_target; a colonist counts through a direct relation whose opinion offset reaches relation_offset, or an opinion of at least friend_opinion; sources score the relation, opinion per point and personality facets",
+        "sources": {"relation": 0.8, "opinion": 0.008},
+        "relation_offset": 20,
+        "friend_opinion": 40,
+        "opinion_target": 75
+      },
+      "devotion": {
+        "def": "live the ideoligion: the goal is rituals_target rituals attended, counted from ritual memories gained; sources score certainty above floor, holding a role, the ideo's rituals, the temperament axes under axes and personality facets",
+        "sources": {"certainty": 2.0, "role": 0.4, "rituals": 0.02, "axis": 0.5},
+        "floor": 0.7,
+        "axes": {"discipline": 0.4, "loyalty": 0.4},
+        "rituals_target": 2
+      }
+    },
+    "temperament_concerns_def": "a concern's personal bonus adds each listed axis value of the colonist times the weight, temperament and social axes alike, so the same situation moves different colonists to different concerns",
+    "temperament_concerns": {
+      "bravery": {"defense": 0.12, "hunt": 0.06},
+      "aggression": {"hunt": 0.08, "defense": 0.06},
+      "self_preservation": {"shelter": 0.08, "climate": 0.06, "hospital": 0.05},
+      "loyalty": {"hospital": 0.08, "role": 0.06, "recruit": 0.04},
+      "discipline": {"tidy": 0.08, "upkeep": 0.06, "stockpile": 0.05},
+      "recklessness": {"tidy": -0.06, "ambition": 0.06},
+      "warmth": {"mood": 0.1, "ritual": 0.08, "meals": 0.04},
+      "dominance": {"role": 0.08, "projects": 0.06, "recruit": 0.06},
+      "sociability": {"mood": 0.06, "projects": 0.05},
+      "appetite": {"meals": 0.08, "mood": 0.05}
+    }
+  },
+  "wants": [
+    {"id": "bedroom_each", "kind": "room_absent", "role": "Bedroom", "min_stage": 2, "min_colonists": 4, "reason": "Minds_WantBedroom", "count_per": 1, "for": ["comfort", "bond"], "thought": "SleptInBarracks"},
+    {"id": "dining_beauty", "kind": "room", "role": "DiningRoom", "stat": "Beauty", "label": "pretty", "min_stage": 2, "min_colonists": 4, "reason": "Minds_WantDiningBeauty", "for": ["comfort", "bond"]},
+    {"id": "recreation_room", "kind": "room_absent", "role": "RecRoom", "min_stage": 1, "min_colonists": 4, "reason": "Minds_WantRecreation", "for": ["comfort", "bond"]},
+    {"id": "worship_room", "kind": "room_absent", "role": "WorshipRoom", "min_stage": 2, "min_colonists": 4, "ritual": true, "reason": "Minds_WantWorship", "for": ["devotion"]},
+    {"id": "barracks_space", "kind": "room", "role": "Barracks", "stat": "Space", "label": "average-sized", "min_stage": 3, "min_colonists": 5, "reason": "Minds_WantSpace", "for": ["comfort", "guardian"]},
+    {"id": "workshop_second", "kind": "room_absent", "role": "Workshop", "min_stage": 3, "min_colonists": 8, "reason": "Minds_WantWorkshop", "count_per": 4, "for": ["mastery"]},
+    {"id": "hospital_beauty", "kind": "room", "role": "Hospital", "stat": "Beauty", "label": "neutral", "min_stage": 3, "min_colonists": 6, "reason": "Minds_WantHospitalBeauty", "for": ["guardian", "bond"]},
+    {"id": "dining_impressive", "kind": "room", "role": "DiningRoom", "stat": "Impressiveness", "label": "decent", "min_stage": 4, "min_colonists": 8, "reason": "Minds_WantImpress", "for": ["comfort"]},
+    {"id": "bedroom_beauty", "kind": "room", "role": "Bedroom", "stat": "Beauty", "label": "pretty", "min_stage": 4, "min_colonists": 6, "reason": "Minds_WantBedroomBeauty", "for": ["comfort", "bond"]},
+    {"id": "rec_room_beauty", "kind": "room", "role": "RecRoom", "stat": "Beauty", "label": "neutral", "min_stage": 3, "min_colonists": 5, "reason": "Minds_WantRecBeauty", "for": ["comfort"]},
+    {"id": "workshop_beauty", "kind": "room", "role": "Workshop", "stat": "Beauty", "label": "pretty", "min_stage": 4, "min_colonists": 8, "reason": "Minds_WantWorkshopBeauty", "for": ["mastery"]},
+    {"id": "bedroom_space", "kind": "room", "role": "Bedroom", "stat": "Space", "label": "quite spacious", "min_stage": 5, "min_colonists": 6, "reason": "Minds_WantBedroomSpace", "for": ["comfort"]},
+    {"id": "kitchen_beauty", "kind": "room", "role": "Kitchen", "stat": "Beauty", "label": "neutral", "min_stage": 4, "min_colonists": 6, "reason": "Minds_WantKitchenBeauty", "for": ["mastery"]},
+    {"id": "hospital_space", "kind": "room", "role": "Hospital", "stat": "Space", "label": "average-sized", "min_stage": 5, "min_colonists": 8, "reason": "Minds_WantHospitalSpace", "for": ["guardian", "bond"]},
+    {"id": "dining_quite_impressive", "kind": "room", "role": "DiningRoom", "stat": "Impressiveness", "label": "very impressive", "min_stage": 5, "min_colonists": 8, "reason": "Minds_WantImpressMore", "for": ["comfort"]},
+    {"id": "workshop_third", "kind": "room_absent", "role": "Workshop", "min_stage": 6, "min_colonists": 10, "reason": "Minds_WantWorkshop", "count_per": 4, "for": ["mastery"]}
+  ]
+}

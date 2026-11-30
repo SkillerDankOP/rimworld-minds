@@ -1,0 +1,14 @@
+{
+  "format":"minds-capacity-v1",
+  "scan_interval_ticks":2500,"persistence_ticks":2500,"retry_ticks":2500,"timeout_ticks":60000,
+  "max_items":128,"max_map_things":4096,"max_storage_cells":512,"max_groups":64,
+  "max_site_checks":384,"site_radius":24,"max_added_cells":8,"max_building_defs":48,"max_material_options":8,
+  "max_nodes":16,"max_owned_destinations":64,"max_source_checks":4,
+  "max_benches":32,"max_recipes":16,"max_bill_count":50,"max_production_options":8,"production_observe_ticks":2500,
+  "land_cost":0.25,"scarcity_weight":4,"material_cost":0.02,"effort_scale_ticks":2500,
+  "zone_cost":0.25,"reuse_factor":0.5,"construction_cost":1,"bill_cost":0.25,"travel_cost":0.01,"urgent_demand":0.8,
+  "max_plans":3,"domain_plans":{"storage":1,"production":1,"acquisition":2},
+  "acquisition":{"timeout_ticks":180000,"max_depth":4,"max_expansions":96,"max_targets":12,"max_demands":8,
+    "max_alternatives":8,"max_stalls":64,"max_ineffective":32,"want_ticks":15000,"release_ticks":60000,
+    "max_cost":40,"harvest_cost":0.5,"hunt_cost":2,"trade_cost":1,"unlock_cost":0.25,"sow_cost":1}
+}

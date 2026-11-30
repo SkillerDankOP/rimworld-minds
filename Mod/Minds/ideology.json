@@ -1,0 +1,43 @@
+{
+  "format": "minds-ideology-v1",
+  "def": "Source/Colony/IdeoValues.cs and IdeoRituals.cs: precepts weigh work and colony choices through the history events those choices cause; a precept counts through its own comps (self-took and knows thoughts, unwilling-to-do) and, for comps of any other class, through the precept thoughts measured after the event in play",
+  "rules": "any active mod may ship Minds/ideology.json with the format minds-ideology-extension-v1; its work_events lists append, and this file alone stands when none is installed",
+  "work_events_def": "the history events a work type causes, read from the vanilla call sites (MineAIUtility, PlantUtility, WorkGiver_Researcher, WorkGiver_HunterHunt, WorkGiver_Slaughter, Toils_LayDown and FoodUtility); who is doer when the worker is the event's doer, or colony when every colonist becomes the doer by eating what the work brings in; play adds the events it sees a working pawn cause",
+  "work_events": {
+    "Mining": [{"event": "Mined", "who": "doer"}],
+    "PlantCutting": [{"event": "CutTree", "who": "doer"}],
+    "Research": [{"event": "Researching", "who": "doer"}],
+    "Hunting": [{"event": "KilledInnocentAnimal", "who": "doer"}, {"event": "AteMeat", "who": "colony"}],
+    "Handling": [{"event": "SlaughteredAnimal", "who": "doer"}],
+    "Growing": [{"event": "SowedPlant", "who": "doer"}, {"event": "AteNonMeat", "who": "colony"}]
+  },
+  "forecast_def": "a thought counts by its first stage with a mood effect, times the stacks a repeated action builds up to stack_cap with the def's stacked multiplier; a social thought counts its opinion offset times opinion_mood; witness thoughts count for every other spawned colonist who would get them",
+  "stack_cap": 3,
+  "opinion_mood": 0.25,
+  "fit_def": "a pawn's work fit gains fit_per_mood skill levels per forecast mood point it would feel itself, witness_weight of that per point its colony-mates would feel, colony_weight per point the average colonist would feel eating the yield, clamped to fit_cap; a pawn its ideo makes unwilling fits at unwilling_fit; in a crisis survival work keeps only the unwilling term",
+  "fit_per_mood": 0.6,
+  "witness_weight": 0.35,
+  "colony_weight": 0.4,
+  "fit_cap": 8,
+  "unwilling_fit": -30,
+  "concern_def": "a concern bound to work types moves by concern_per_mood per forecast mood point of its works, clamped to concern_cap",
+  "concern_per_mood": 0.02,
+  "concern_cap": 0.3,
+  "duty_def": "a role holder whose role effects raise a stat that a work type's skills drive fits that work duty_levels skill levels better",
+  "duty_levels": 4,
+  "learn_def": "a precept thought gained while a history event is being recorded, from a precept whose own comps do not name that event, is learned for that precept and event, at most learn_cap pairs",
+  "learn_cap": 400,
+  "seen_def": "a history event a colonist causes counts for the work type of its current job once it was seen at least seen_min times there and at least seen_share of all its sightings fall on that work; events the pawn observer records (seeing a corpse) are never counted, since no job causes them",
+  "seen_min": 5,
+  "seen_share": 0.8,
+  "ritual_def": "the moral guide, or the leader without one, starts a ritual through the ritual's own begin dialog when an obligation is open (obligation utility), or when the colony's mean mood is under mood_target and an anytime ritual is past its repeat penalty, utility mood_scale times the gap up to the best outcome memory's mood over best_mood_scale; never under threat, short of food_days of food or within cooldown_hours of the last ritual Minds began",
+  "ritual": {
+    "obligation": 0.75,
+    "mood_target": 0.6,
+    "mood_scale": 4.0,
+    "best_mood_scale": 10.0,
+    "food_days": 3.0,
+    "cooldown_hours": 48,
+    "assess_ticks": 2500
+  }
+}

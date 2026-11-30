@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <Minds_ChronicleKind_whim>whim</Minds_ChronicleKind_whim>
+  <Minds_Whim_wander>Went for a long walk alone.</Minds_Whim_wander>
+  <Minds_Whim_visit>Sought out {0} for a long talk.</Minds_Whim_visit>
+  <Minds_Whim_gift>Went to give {0} {1}.</Minds_Whim_gift>
+  <Minds_Whim_confront>Went to confront {0}.</Minds_Whim_confront>
+  <Minds_Whim_avoid>Is keeping away from {0}.</Minds_Whim_avoid>
+  <Minds_Whim_court>Went to court {0}.</Minds_Whim_court>
+  <Minds_Whim_propose>Went to propose to {0}.</Minds_Whim_propose>
+  <Minds_Whim_quit_work>Stopped {1} for a day (priority {0}).</Minds_Whim_quit_work>
+  <Minds_Whim_start_project>Set out to build a {1}.</Minds_Whim_start_project>
+  <Minds_Whim_pray>Went to pray alone.</Minds_Whim_pray>
+  <Minds_Whim_feast>Went to feast on {1}.</Minds_Whim_feast>
+  <Minds_Whim_steal>Went to take {1} without asking.</Minds_Whim_steal>
+  <Minds_Whim_leave>Warning: is thinking about leaving the colony.</Minds_Whim_leave>
+  <Minds_ChronicleKind_talk>talk</Minds_ChronicleKind_talk>
+  <Minds_ChronicleTalk>{0}: "{1}" {2}: "{3}"</Minds_ChronicleTalk>
+  <Minds_ChronicleTalkReason>{0} with {1}</Minds_ChronicleTalkReason>
+  <Minds_TabWhim>Pending whim</Minds_TabWhim>
+  <Minds_TabWhimLine>{0}{1}, expires in {2}</Minds_TabWhimLine>
+  <Minds_TabWhimTried>Tried {0} times; last: {1}</Minds_TabWhimTried>
+  <Minds_TabBeliefs>Beliefs</Minds_TabBeliefs>
+  <Minds_TabBeliefLine>{0} is {1} ({2})</Minds_TabBeliefLine>
+  <Minds_TabLikes>Likes</Minds_TabLikes>
+  <Minds_TabDislikes>Dislikes</Minds_TabDislikes>
+  <Minds_TabPreferenceLine>{0} ({1} times)</Minds_TabPreferenceLine>
+  <Minds_TabSocial>Talks with others</Minds_TabSocial>
+  <Minds_TabSocialGood>Gets along with</Minds_TabSocialGood>
+  <Minds_TabSocialBad>Clashes with</Minds_TabSocialBad>
+  <Minds_TabSocialLine>{0} ({1} times, {2})</Minds_TabSocialLine>
+  <Minds_WhimTryNew>to try something new</Minds_WhimTryNew>
+  <Minds_WhimFeltBetter>because it made me feel better before</Minds_WhimFeltBetter>
+  <Minds_WhimRecreate>Chose {0} instead.</Minds_WhimRecreate>
+</LanguageData>

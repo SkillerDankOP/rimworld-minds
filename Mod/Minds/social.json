@@ -1,0 +1,85 @@
+{
+  "format": "minds-social-style-v1",
+  "def": "Source/Narrative/SocialStyle.cs",
+  "axes": ["warmth", "dominance", "sociability", "appetite"],
+  "range": [-1.0, 1.0],
+  "rules": {
+    "traits": "a curated trait, gene or mental state entry replaces the generic mapping of that def; a def named in no table maps generically from its stat offsets and skill gains",
+    "keywords": "a trait, gene or precept with no curated entry and no generic weight reads its description through description_keywords at description_scale; keyword weights only fire on a word match and never override numeric evidence",
+    "kinds": "axis weight per interaction kind; a positive weight makes the kind likelier for a pawn high on that axis, a negative weight likelier for a pawn low on it",
+    "register": "the phrase a pawn's band adds to its prompt identity; bands are the axis value at or beyond the threshold",
+    "encounter_jobs": "job defs recorded as an encounter between two pawns when they end, so any mod's jobs need no code",
+    "extension": "any active mod may ship its own Minds/social.json with the format minds-social-extension-v1; its entries merge over this file, it may append axes, and this file alone stands when none is installed"
+  },
+  "threshold": 0.25,
+  "register_limit": 3,
+  "description_scale": 0.4,
+  "fight": {"dominance": 0.6, "warmth": -0.4, "min": 0.3, "max": 2.5},
+  "traits": {
+    "Kind": {"warmth": 0.6, "sociability": 0.2},
+    "Abrasive": {"warmth": -0.4, "dominance": 0.2},
+    "Bloodlust": {"dominance": 0.3, "warmth": -0.2},
+    "Psychopath": {"warmth": -0.4},
+    "Solitary": {"sociability": -0.5},
+    "Nervous": {"dominance": -0.3},
+    "Sanguine": {"warmth": 0.3, "sociability": 0.2},
+    "Optimist": {"warmth": 0.2},
+    "Pessimist": {"warmth": -0.2},
+    "TooSmart": {"dominance": 0.1}
+  },
+  "description_keywords": {
+    "loves": {"warmth": 0.4},
+    "kind": {"warmth": 0.4},
+    "cruel": {"warmth": -0.5},
+    "shy": {"sociability": -0.4, "dominance": -0.2},
+    "outgoing": {"sociability": 0.5},
+    "bossy": {"dominance": 0.5},
+    "timid": {"dominance": -0.4}
+  },
+  "stat_offsets": {
+    "SocialImpact": {"dominance": 1.5},
+    "SocialFightChance": {"dominance": 0.5, "warmth": -0.3}
+  },
+  "skill_gains": {"Social": {"sociability": 0.05}},
+  "kinds": {
+    "Chitchat": {"sociability": 0.4},
+    "DeepTalk": {"warmth": 0.3, "sociability": 0.2},
+    "KindWords": {"warmth": 0.5},
+    "Slight": {"dominance": 0.2, "warmth": -0.3},
+    "Insult": {"dominance": 0.4, "warmth": -0.4},
+    "RomanceAttempt": {"appetite": 0.4, "warmth": 0.2},
+    "MarriageProposal": {"warmth": 0.3, "appetite": 0.2}
+  },
+  "register": {
+    "warmth": {"low": "clipped and cool", "high": "warm, quick to reassure"},
+    "dominance": {"low": "yielding, rarely pushes back", "high": "takes charge and does not take no for an answer"},
+    "sociability": {"low": "keeps to themself", "high": "seeks people out"},
+    "appetite": {"low": "little appetite for indulgence", "high": "restless and hungry for pleasure"}
+  },
+  "encounter_jobs": ["Lovin"],
+  "voice": {
+    "def": "Source/Narrative/Voice.cs: a tone scores the sum of the pawn's temperament and social axis values (and mood_low, mood_high, certainty) times its weights, the best above threshold picks the keyed line variant <key>_<tone>, else the plain line; temperament_words name the low and high end of an axis for the prompt, at most word_limit of the strongest; mood_words name the mood band",
+    "threshold": 0.3,
+    "mood_low": 0.3,
+    "mood_high": 0.75,
+    "word_limit": 3,
+    "tones": {
+      "bold": {"dominance": 0.8, "bravery": 0.6, "recklessness": 0.3},
+      "warm": {"warmth": 1.0, "sociability": 0.3},
+      "cold": {"warmth": -0.9, "sociability": -0.4},
+      "anxious": {"bravery": -0.7, "self_preservation": 0.4, "mood_low": 0.6},
+      "grim": {"mood_low": 0.8, "warmth": -0.3},
+      "devout": {"certainty": 0.33, "discipline": 0.3, "loyalty": 0.2}
+    },
+    "temperament_words": {
+      "bravery": ["timid", "brave"],
+      "aggression": ["gentle", "combative"],
+      "self_preservation": ["selfless", "guarded of their own skin"],
+      "loyalty": ["a loner", "loyal"],
+      "pain_tolerance": ["soft", "tough"],
+      "recklessness": ["cautious", "reckless"],
+      "discipline": ["undisciplined", "disciplined"]
+    },
+    "mood_words": {"low": "on edge and unhappy", "mid": "steady", "high": "in good spirits"}
+  }
+}

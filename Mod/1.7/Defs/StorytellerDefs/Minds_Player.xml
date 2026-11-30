@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <StorytellerDef ParentName="BaseStoryteller">
+    <defName>Minds_Player</defName>
+    <portraitLarge>UI/Storyteller/Minds_PlayerLarge</portraitLarge>
+    <portraitTiny>UI/Storyteller/Minds_PlayerTiny</portraitTiny>
+    <listOrder>50</listOrder>
+    <comps Inherit="False">
+      <li Class="WaylithMinds.Storytelling.StorytellerCompProperties_PlayerHand" />
+      <li Class="StorytellerCompProperties_SingleOnceFixed">
+        <fireAfterDaysPassed>20</fireAfterDaysPassed>
+        <incident>GiveQuest_EndGame_ShipEscape</incident>
+        <allowedTargetTags>
+          <li>World</li>
+        </allowedTargetTags>
+      </li>
+      <li Class="StorytellerCompProperties_RefiringUniqueQuest">
+        <minColonyWealth>150000</minColonyWealth>
+        <minDaysPassed>0</minDaysPassed>
+        <incident MayRequire="Ludeon.RimWorld.Ideology">GiveQuest_EndGame_ArchonexusVictory</incident>
+        <allowedTargetTags>
+          <li>World</li>
+        </allowedTargetTags>
+        <enableIfAnyModActive>
+          <li>Ludeon.RimWorld.Ideology</li>
+        </enableIfAnyModActive>
+      </li>
+      <li Class="StorytellerCompProperties_RefiringUniqueQuest">
+        <minDaysPassed>35</minDaysPassed>
+        <refireEveryDays>22</refireEveryDays>
+        <incident MayRequire="Ludeon.RimWorld.Royalty">GiveQuest_EndGame_RoyalAscent</incident>
+        <allowedTargetTags>
+          <li>World</li>
+        </allowedTargetTags>
+        <enableIfAnyModActive>
+          <li>Ludeon.RimWorld.Royalty</li>
+        </enableIfAnyModActive>
+      </li>
+      <li Class="StorytellerCompProperties_ImportantQuest">
+        <fireAfterDaysPassed>6</fireAfterDaysPassed>
+        <questIncident MayRequire="Ludeon.RimWorld.Odyssey">GiveQuest_MechanoidSignal</questIncident>
+        <questDef MayRequire="Ludeon.RimWorld.Odyssey">MechanoidSignal</questDef>
+        <allowedTargetTags>
+          <li>Map_PlayerHome</li>
+        </allowedTargetTags>
+        <enableIfAnyModActive>
+          <li>Ludeon.RimWorld.Odyssey</li>
+        </enableIfAnyModActive>
+      </li>
+    </comps>
+  </StorytellerDef>
+</Defs>

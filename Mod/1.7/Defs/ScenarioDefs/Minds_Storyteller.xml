@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ScenarioDef ParentName="Crashlanded">
+    <defName>Minds_Storyteller</defName>
+    <scenario>
+      <parts>
+        <li Class="WaylithMinds.Storytelling.ScenPart_StorytellerMode">
+          <def>Minds_StorytellerMode</def>
+        </li>
+      </parts>
+    </scenario>
+  </ScenarioDef>
+</Defs>
