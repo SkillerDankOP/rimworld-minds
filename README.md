@@ -26,8 +26,8 @@ You stop giving orders. Your colonists plan the day, build what the colony lacks
 - Other mods can add social and compatibility entries by shipping their own Minds/social.json or Minds/compat.json.
 
 ## More mods by SkillerDankOP
-- [Mod Fixes](https://github.com/SkillerDankOP/rimworld-mod-fixes)
-- [Performance Helper](https://github.com/SkillerDankOP/rimworld-performance-helper)
+- [Mod Fixes](https://steamcommunity.com/sharedfiles/filedetails/?id=3848549353)
+- [Performance Helper](https://steamcommunity.com/sharedfiles/filedetails/?id=3848549396)
 
 ## Source and issues
 [github.com/SkillerDankOP/rimworld-minds](https://github.com/SkillerDankOP/rimworld-minds)
@@ -42,3 +42,6 @@ You stop giving orders. Your colonists plan the day, build what the colony lacks
 - `Source/`: the C# mod assembly.
 - `Tests/`: unit tests for the contracts, models and planners.
 - `tools/check.py`: the CI check.
+
+## Steam Workshop
+[Minds](https://steamcommunity.com/sharedfiles/filedetails/?id=3848547369)
