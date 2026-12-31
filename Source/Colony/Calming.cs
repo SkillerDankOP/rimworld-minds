@@ -90,6 +90,17 @@ internal static class Calming
     private static CrisisOutcomes outcomes;
     private static bool loaded;
 
+    static Calming()
+    {
+        GameReset.Register(() =>
+        {
+            offered.Clear();
+            pending.Clear();
+            closed.Clear();
+            choices.Clear();
+        });
+    }
+
     internal static CrisisOutcomes Outcomes
     {
         get

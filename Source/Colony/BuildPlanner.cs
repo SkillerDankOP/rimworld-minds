@@ -30,22 +30,20 @@ internal static class BuildPlanner
     internal static int PlaceStockpile(Map map, IntVec3 anchor, ColonyMindComponent state, int now, int pawnId)
     {
         int size = PlannerWeights.Build.StockpileSize;
-        anchor = SitePlan.Core(map);
+        anchor = SettlementPlanner.Anchor(map, SettlementPlanner.Storeroom, SitePlan.Core(map));
         float Travel(CellRect candidate) => SitePlan.StorageRank(map, candidate.CenterCell);
-        if (!TryFindBestRect(map, anchor, size, size, PlannerWeights.Build.SearchRadius, c => StockpileCell(map, c, state),
-                rect => rect.Cells.Any(cell => RoofCollapseUtility.WithinRangeOfRoofHolder(cell, map)), Travel, out CellRect rect)
-            && !TryFindBestRect(map, anchor, size, size, PlannerWeights.Build.SearchRadius, c => StockpileCell(map, c, state), null, Travel, out rect))
+        int limit = Math.Max(1, PlannerWeights.Site.CandidateLimit);
+        bool Home(CellRect candidate) => SettlementPlanner.District(map, SettlementPlanner.Storeroom) is not CellRect home || home.Contains(candidate.CenterCell);
+        bool Held(CellRect candidate) => candidate.Cells.Any(cell => RoofCollapseUtility.WithinRangeOfRoofHolder(cell, map));
+        if (!SiteSearch.BestRect(map, anchor, size, size, PlannerWeights.Build.SearchRadius, c => StockpileCell(map, c, state), r => Home(r) && Held(r), Travel, limit, out CellRect rect)
+            && !SiteSearch.BestRect(map, anchor, size, size, PlannerWeights.Build.SearchRadius, c => StockpileCell(map, c, state), Home, Travel, limit, out rect)
+            && !SiteSearch.BestRect(map, anchor, size, size, PlannerWeights.Build.SearchRadius, c => StockpileCell(map, c, state), Held, Travel, limit, out rect)
+            && !SiteSearch.BestRect(map, anchor, size, size, PlannerWeights.Build.SearchRadius, c => StockpileCell(map, c, state), null, Travel, limit, out rect))
         {
             return 0;
         }
-        var zone = new Zone_Stockpile(StorageSettingsPreset.DefaultStockpile, map.zoneManager);
-        map.zoneManager.RegisterZone(zone);
-        foreach (IntVec3 cell in rect)
-        {
-            zone.AddCell(cell);
-        }
-        state.Record(StockpileKind, null, null, rect.CenterCell, Rot4.North, now, zone.ID, pawnId);
-        return zone.CellCount;
+        SettlementPlanner.Placed(state, SettlementPlanner.Storeroom, rect, now);
+        return ZoneService.Stockpile(state, StorageSettingsPreset.DefaultStockpile, rect, null, StockpileKind, rect.CenterCell, pawnId, now)?.CellCount ?? 0;
     }
 
     internal static bool HasDump(Map map, ColonyMindComponent state)
@@ -60,20 +58,16 @@ internal static class BuildPlanner
         float away = weights.DumpDistance;
         anchor = SitePlan.Core(map);
         bool Far(CellRect rect) => rect.Cells.All(cell => !cell.InHorDistOf(anchor, away) && !SitePlan.Growth(map, cell) && state.rooms.All(room => room.rect.ClosestCellTo(cell).DistanceTo(cell) >= away));
-        if (!TryFindNearestRect(map, anchor, weights.DumpSize, weights.DumpSize, weights.RoomSearchRadius, c => StockpileCell(map, c, state), Far, out CellRect rect))
+        if (!SiteSearch.NearestRect(map, anchor, weights.DumpSize, weights.DumpSize, weights.RoomSearchRadius, c => StockpileCell(map, c, state), Far, out CellRect rect))
         {
             return 0;
         }
-        var zone = new Zone_Stockpile(StorageSettingsPreset.CorpseStockpile, map.zoneManager);
-        map.zoneManager.RegisterZone(zone);
-        zone.settings.filter.SetDisallowAll();
-        zone.settings.filter.SetAllow(ThingCategoryDefOf.CorpsesHumanlike, true);
-        foreach (IntVec3 cell in rect)
+        void Corpses(StorageSettings settings)
         {
-            zone.AddCell(cell);
+            settings.filter.SetDisallowAll();
+            settings.filter.SetAllow(ThingCategoryDefOf.CorpsesHumanlike, true);
         }
-        state.Record(DumpKind, null, null, rect.CenterCell, Rot4.North, now, zone.ID, pawnId);
-        return zone.CellCount;
+        return ZoneService.Stockpile(state, StorageSettingsPreset.CorpseStockpile, rect, Corpses, DumpKind, rect.CenterCell, pawnId, now)?.CellCount ?? 0;
     }
 
     internal static bool FreeBedSlot(Map map, ColonyMindComponent state)
@@ -82,9 +76,9 @@ internal static class BuildPlanner
     }
 
 
-    internal static (int beds, PlannedRoom barracks) Shelter(Map map, IntVec3 anchor, ColonyNeeds needs, ColonyMindComponent state, int now, int pawnId)
+    internal static (int beds, PlannedRoom barracks) Shelter(Map map, IntVec3 anchor, ColonyNeeds needs, ColonyMindComponent state, int now, int pawnId, int want = -1)
     {
-        int wanted = needs.BedsNeeded;
+        int wanted = want >= 0 ? want : needs.BedsNeeded;
         if (wanted <= 0)
         {
             return (0, null);
@@ -99,7 +93,7 @@ internal static class BuildPlanner
                     continue;
                 }
                 (ThingDef bed, ThingDef bedStuff) = BedFor(map, needs);
-                if (bed != null && TryPlace(map, bed, slot, planned.bedRot, bedStuff, "bed", state, now, pawnId))
+                if (bed != null && BuildService.Place(state, bed, bedStuff, slot, planned.bedRot, "bed", pawnId, now) != null)
                 {
                     placed++;
                 }
@@ -113,7 +107,7 @@ internal static class BuildPlanner
         return (placed + (barracks?.bedSlots.Count ?? 0), barracks);
     }
 
-    private static (ThingDef bed, ThingDef stuff) BedFor(Map map, ColonyNeeds needs)
+    internal static (ThingDef bed, ThingDef stuff) BedFor(Map map, ColonyNeeds needs)
     {
         foreach (ThingDef bed in RoomPlanner.Beds(false).Where(def => def.IsResearchFinished && def.size == ThingDefOf.Bed.size))
         {
@@ -133,32 +127,40 @@ internal static class BuildPlanner
         return (null, null);
     }
 
-    internal static PlannedRoom PlanEnclosure(Map map, IntVec3 anchor, int width, int height, ThingDef stuff, string role, ColonyMindComponent state, int now, int pawnId,
-        out int placedWalls, out bool placedDoor, bool roomSite = false, Func<CellRect, IntVec3, bool> accepts = null)
+    internal static PlannedRoom PlanEnclosure(Map map, int width, int height, ThingDef stuff, string role, ColonyMindComponent state, int now, int pawnId,
+        out int placedWalls, out bool placedDoor, Func<CellRect, IntVec3, bool> accepts = null)
     {
         placedWalls = 0;
         placedDoor = false;
-        CellRect rect;
-        IntVec3 door;
-        if (stuff == null || (SitePlan.Enabled ? !SitePlan.RoomSite(map, state, role, width, height, stuff, accepts, out rect, out door)
-                : !LegacySite(map, anchor, width, height, stuff, state, roomSite, accepts, out rect, out door)))
+        if (stuff == null || !SitePlan.RoomSite(map, state, role, width, height, stuff, accepts, out CellRect rect, out IntVec3 door, out IntVec3 entranceRock))
         {
             return null;
         }
         Rot4 inward = Rot4.FromIntVec3(SitePlan.Inward(rect, door) - door);
         var planned = new PlannedRoom { role = role, rect = rect, door = door, bedRot = inward, tick = now, pawnId = pawnId };
-        placedDoor = TryPlace(map, ThingDefOf.Door, door, Rot4.North, stuff, "door", state, now, pawnId);
+        placedDoor = SiteSurvey.Ruin(map, door) || BuildService.Place(state, ThingDefOf.Door, stuff, door, Rot4.North, "door", pawnId, now) != null;
         if (!placedDoor)
         {
             return null;
         }
         state.rooms.Add(planned);
-        foreach (IntVec3 cell in rect.ContractedBy(1).Cells.Where(cell => SitePlan.Rock(map, cell) && map.designationManager.DesignationAt(cell, DesignationDefOf.Mine) == null))
+        SettlementPlanner.Adopt(state, rect, now, pawnId);
+        IEnumerable<IntVec3> excavation = rect.ContractedBy(1).Cells.Where(cell => SitePlan.Rock(map, cell));
+        if (entranceRock.IsValid)
         {
+            excavation = excavation.Prepend(entranceRock);
+        }
+        foreach (IntVec3 cell in excavation)
+        {
+            if (map.designationManager.DesignationAt(cell, DesignationDefOf.Mine) != null
+                || map.designationManager.DesignationAt(cell, DesignationDefOf.MineVein) != null)
+            {
+                continue;
+            }
             map.designationManager.AddDesignation(new Designation(cell, DesignationDefOf.Mine));
             state.Record("carve", cell.GetEdifice(map).def, null, cell, Rot4.North, now, -1, pawnId);
         }
-        placedWalls = rect.EdgeCells.Count(cell => cell != door && !SitePlan.HasWall(map, cell) && TryPlace(map, ThingDefOf.Wall, cell, Rot4.North, stuff, "wall", state, now, pawnId));
+        placedWalls = rect.EdgeCells.Count(cell => cell != door && !SitePlan.HasWall(map, cell) && BuildService.Place(state, ThingDefOf.Wall, stuff, cell, Rot4.North, "wall", pawnId, now) != null);
         return planned;
     }
 
@@ -213,15 +215,23 @@ internal static class BuildPlanner
         }
     }
 
-    internal static bool Restock(Map map, ColonyMindComponent state, Zone_Growing zone, ThingDef faster)
+    internal static bool Fallow(Zone_Growing zone) => zone.allowSow && !zone.Cells.Any(cell => cell.GetPlant(zone.Map) is Plant plant
+        && !plant.Blighted && (plant.sown || plant.def == zone.GetPlantDefToGrow()));
+
+    internal static Zone_Growing FallowField(Map map, ColonyMindComponent state, ThingDef crop) => OwnFields(map, state)
+        .FirstOrDefault(pair => pair.placement.def == pair.zone.GetPlantDefToGrow() && pair.placement.def != crop
+            && Fallow(pair.zone) && PlantUtility.CanSowOnGrower(crop, pair.zone)).zone;
+
+    internal static bool Restock(Map map, ColonyMindComponent state, Zone_Growing zone, ThingDef replacement)
     {
         PlannedPlacement placement = OwnFields(map, state).FirstOrDefault(pair => pair.zone == zone).placement;
-        if (placement == null || zone.GetPlantDefToGrow() == faster || !PlantUtility.CanSowOnGrower(faster, zone))
+        if (placement == null || placement.def != zone.GetPlantDefToGrow() || placement.def == replacement || !Fallow(zone)
+            || !Sowing.Available(replacement, map) || !PlantUtility.CanSowOnGrower(replacement, zone))
         {
             return false;
         }
-        zone.SetPlantDefToGrow(faster);
-        placement.def = faster;
+        zone.SetPlantDefToGrow(replacement);
+        placement.def = replacement;
         return true;
     }
 
@@ -230,29 +240,24 @@ internal static class BuildPlanner
         groundless = !FieldGround(map, anchor, state, crop, out CellRect rect, out float fertility);
         if (groundless)
         {
-            state.fieldBlockedTick = now;
+            state.cooldowns.Mark(Cooldowns.FieldBlocked, now);
             return null;
         }
         ThingDef plant = crop != null && CropDays(crop, fertility) <= daysLeft ? crop : ChooseCrop(map, daysLeft, fertility, false);
         if (plant == null || !PlantUtility.GrowthSeasonNow(map, plant))
         {
-            state.fieldBlockedTick = now;
+            state.cooldowns.Mark(Cooldowns.FieldBlocked, now);
             return null;
         }
-        var zone = new Zone_Growing(map.zoneManager);
-        map.zoneManager.RegisterZone(zone);
-        foreach (IntVec3 cell in rect)
+        Zone_Growing zone = ZoneService.Field(state, rect, plant, Growing, rect.CenterCell, pawnId, now);
+        if (zone == null)
         {
-            zone.AddCell(cell);
+            state.cooldowns.Mark(Cooldowns.FieldBlocked, now);
         }
-        if (!PlantUtility.CanSowOnGrower(plant, zone))
+        else
         {
-            zone.Delete();
-            state.fieldBlockedTick = now;
-            return null;
+            SettlementPlanner.Placed(state, SettlementPlan.Fields, rect, now);
         }
-        zone.SetPlantDefToGrow(plant);
-        state.Record(Growing, plant, null, rect.CenterCell, Rot4.North, now, zone.ID, pawnId);
         return zone;
     }
 
@@ -260,9 +265,49 @@ internal static class BuildPlanner
     {
         float least = crop?.plant?.fertilityMin ?? FoodCrops(map).Select(def => def.plant.fertilityMin).DefaultIfEmpty(0.5f).Min();
         BuildWeights weights = PlannerWeights.Build;
-        anchor = SitePlan.Core(map);
-        return TryFindFertileRect(map, anchor, least, state, weights.GrowingSize, weights.SearchRadius, out rect, out fertility)
-            || TryFindFertileRect(map, anchor, least, state, weights.MinFieldSize, weights.FieldSearchRadius, out rect, out fertility);
+        IntVec3 district = SettlementPlanner.Anchor(map, SettlementPlan.Fields, SitePlan.Core(map));
+        foreach (int size in new[] { weights.GrowingSize, weights.MinFieldSize })
+        {
+            if (SettlementPlanner.District(map, SettlementPlan.Fields) is CellRect fields
+                && FertileRect(map, district, least, state, size, Math.Max(fields.Width, fields.Height), out rect, out fertility, fields.Contains))
+            {
+                return true;
+            }
+            foreach (bool anyDistrict in new[] { false, true })
+            {
+                foreach (IntVec3 from in new[] { district, SitePlan.Core(map) }.Distinct())
+                {
+                    if (FertileRect(map, from, least, state, size, size == weights.GrowingSize ? weights.SearchRadius : weights.FieldSearchRadius, out rect, out fertility, null, anyDistrict))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        rect = default;
+        fertility = 1f;
+        return false;
+    }
+
+    private static bool FertileRect(Map map, IntVec3 anchor, float minFertility, ColonyMindComponent state, int size, float radius, out CellRect best, out float meanFertility,
+        Predicate<IntVec3> within = null, bool anyDistrict = false)
+    {
+        BuildWeights weights = PlannerWeights.Build;
+        float Fertility(CellRect rect)
+        {
+            float total = 0f;
+            foreach (IntVec3 cell in rect)
+            {
+                total += cell.GetFertility(map);
+            }
+            return total;
+        }
+        float Score(CellRect rect) => Fertility(rect) / rect.Area * weights.FertilityScore - rect.CenterCell.DistanceTo(anchor) * weights.DistancePenalty
+            - rect.Cells.Count(cell => IsTree(map, cell)) * weights.TreePenalty;
+        bool found = SiteSearch.BestRect(map, anchor, size, size, radius, cell => GrowCell(map, cell, minFertility, state, anyDistrict) && (within == null || within(cell)), null, rect => -Score(rect),
+            int.MaxValue, out best);
+        meanFertility = found ? Fertility(best) / best.Area : 1f;
+        return found;
     }
 
     internal static string Wish(Map map, IntVec3 anchor, ColonyNeeds needs, string target, ColonyMindComponent state, int now, int pawnId)
@@ -307,14 +352,14 @@ internal static class BuildPlanner
             }
             string role = target switch { "bed" => Barracks, "stove" => RoomPlanner.Kitchen, _ => RoomPlanner.Dining };
             var piece = new List<RoomPlanner.Piece> { new() { Def = def, Stuff = stuff, Count = 1 } };
-            if (SitePlan.Enabled && state.rooms.Where(room => room.role == role && RoomPlanner.Built(map, room)).Any(room => RoomPlanner.AddToRoom(map, room, piece, state, now, pawnId) > 0))
+            if (state.rooms.Where(room => room.role == role && RoomPlanner.Built(map, room)).Any(room => RoomPlanner.AddToRoom(map, room, piece, state, now, pawnId) > 0))
             {
                 return true;
             }
             Rot4 rot = def.defaultPlacingRot;
             foreach (IntVec3 cell in SitePlan.OutdoorCells(map, role))
             {
-                if (GenAdj.OccupiedRect(cell, rot, def.size).All(c => FurnitureCell(map, c, state)) && TryPlace(map, def, cell, rot, stuff, target, state, now, pawnId))
+                if (GenAdj.OccupiedRect(cell, rot, def.size).All(c => FurnitureCell(map, c, state)) && BuildService.Place(state, def, stuff, cell, rot, target, pawnId, now) != null)
                 {
                     return true;
                 }
@@ -325,14 +370,7 @@ internal static class BuildPlanner
 
     private static bool PlaceWallLine(Map map, IntVec3 anchor, ColonyNeeds needs, ColonyMindComponent state, int now, int pawnId)
     {
-        int length = PlannerWeights.Build.WishWallLength;
-        ThingDef stuff = WallStuff(needs, length, 0);
-        if (needs.Available(stuff) < length * Cost(ThingDefOf.Wall, stuff)
-            || !TryFindNearestRect(map, SitePlan.Core(map), length, 1, PlannerWeights.Build.SearchRadius, c => BuildCell(map, c, stuff, state) && !SitePlan.Growth(map, c), null, out CellRect rect))
-        {
-            return false;
-        }
-        return rect.Cells.Count(cell => TryPlace(map, ThingDefOf.Wall, cell, Rot4.North, stuff, "wall", state, now, pawnId)) > 0;
+        return SettlementPlanner.AdvanceLine(state, now, out _);
     }
 
     private static bool PlaceExtraDoor(Map map, IntVec3 anchor, ColonyMindComponent state, int now, int pawnId)
@@ -353,12 +391,15 @@ internal static class BuildPlanner
                     continue;
                 }
                 ThingDef stuff = wall.stuffToUse;
+                if (BuildService.Check(state, ThingDefOf.Door, stuff, cell, Rot4.North, "door", now, wall) != null)
+                {
+                    continue;
+                }
                 wall.Destroy(DestroyMode.Cancel);
-                if (TryPlace(map, ThingDefOf.Door, cell, Rot4.North, stuff, "door", state, now, pawnId))
+                if (BuildService.Place(state, ThingDefOf.Door, stuff, cell, Rot4.North, "door", pawnId, now) != null)
                 {
                     return true;
                 }
-                GenConstruct.PlaceBlueprintForBuild(ThingDefOf.Wall, cell, map, Rot4.North, Faction.OfPlayer, stuff);
             }
         }
         return false;
@@ -374,7 +415,7 @@ internal static class BuildPlanner
         {
             return false;
         }
-        return PlanEnclosure(map, anchor, side, side, stuff, WishRoom, state, now, pawnId, out _, out _) != null;
+        return PlanEnclosure(map, side, side, stuff, WishRoom, state, now, pawnId, out _, out _) != null;
     }
 
     internal static int WithWalls(int interior)
@@ -396,52 +437,7 @@ internal static class BuildPlanner
     {
         return cell.InBounds(map) && !cell.InNoBuildEdgeArea(map) && !cell.Fogged(map) && cell.Standable(map) && cell.GetEdifice(map) == null
             && map.zoneManager.ZoneAt(cell) == null && !HasConstruction(map, cell) && cell.GetFirstItem(map) == null && !IsTree(map, cell)
-            && !Reserved(cell, state) && !cell.GetTerrain(map).IsWater;
-    }
-
-    private static bool TryFindFertileRect(Map map, IntVec3 anchor, float minFertility, ColonyMindComponent state, int size, float radius, out CellRect best, out float meanFertility)
-    {
-        best = default;
-        meanFertility = 1f;
-        float bestScore = float.MinValue;
-        BuildWeights weights = PlannerWeights.Build;
-        Predicate<IntVec3> usable = Memo(map, cell => GrowCell(map, cell, minFertility, state));
-        int count = GenRadial.NumCellsInRadius(radius);
-        for (int i = 0; i < count; i++)
-        {
-            IntVec3 center = anchor + GenRadial.RadialPattern[i];
-            CellRect rect = RectAround(center, size, size);
-            if (!rect.InBounds(map))
-            {
-                continue;
-            }
-            float fertility = 0f;
-            int trees = 0;
-            bool ok = true;
-            foreach (IntVec3 cell in rect)
-            {
-                if (!usable(cell))
-                {
-                    ok = false;
-                    break;
-                }
-                float f = cell.GetFertility(map);
-                fertility += f;
-                trees += IsTree(map, cell) ? 1 : 0;
-            }
-            if (!ok)
-            {
-                continue;
-            }
-            float score = fertility / rect.Area * weights.FertilityScore - center.DistanceTo(anchor) * weights.DistancePenalty - trees * weights.TreePenalty;
-            if (score > bestScore)
-            {
-                bestScore = score;
-                best = rect;
-                meanFertility = fertility / rect.Area;
-            }
-        }
-        return bestScore > float.MinValue;
+            && !SiteSearch.Reserved(cell, state) && !cell.GetTerrain(map).IsWater;
     }
 
     private static bool Sowable(ThingDef plant, Map map)
@@ -450,6 +446,8 @@ internal static class BuildPlanner
     }
 
     private static readonly Dictionary<(int map, ThingDef plant), (bool ok, int tick)> plantable = new();
+
+    static BuildPlanner() => GameReset.Register(plantable.Clear);
 
     internal static bool Plantable(ThingDef plant, Map map)
     {
@@ -461,230 +459,7 @@ internal static class BuildPlanner
         return ok;
     }
 
-    private static Predicate<IntVec3> Memo(Map map, Predicate<IntVec3> predicate)
-    {
-        var cache = new Dictionary<int, bool>();
-        return cell =>
-        {
-            int index = map.cellIndices.CellToIndex(cell);
-            if (!cache.TryGetValue(index, out bool ok))
-            {
-                ok = predicate(cell);
-                cache[index] = ok;
-            }
-            return ok;
-        };
-    }
-
-    private static bool TryFindNearestRect(Map map, IntVec3 anchor, int width, int height, float radius, Predicate<IntVec3> predicate, Func<CellRect, bool> rectOk, out CellRect found)
-    {
-        Predicate<IntVec3> cellOk = Memo(map, predicate);
-        int count = GenRadial.NumCellsInRadius(radius);
-        for (int i = 0; i < count; i++)
-        {
-            CellRect rect = RectAround(anchor + GenRadial.RadialPattern[i], width, height);
-            if (!rect.InBounds(map))
-            {
-                continue;
-            }
-            bool ok = true;
-            foreach (IntVec3 cell in rect)
-            {
-                if (!cellOk(cell))
-                {
-                    ok = false;
-                    break;
-                }
-            }
-            if (ok && (rectOk == null || rectOk(rect)))
-            {
-                found = rect;
-                return true;
-            }
-        }
-        found = default;
-        return false;
-    }
-
-    private static bool TryFindBestRect(Map map, IntVec3 anchor, int width, int height, float radius, Predicate<IntVec3> predicate, Func<CellRect, bool> rectOk,
-        Func<CellRect, float> cost, out CellRect found)
-    {
-        Predicate<IntVec3> cellOk = Memo(map, predicate);
-        int count = GenRadial.NumCellsInRadius(radius);
-        int limit = Math.Max(1, PlannerWeights.Site.CandidateLimit);
-        float best = float.MaxValue;
-        found = default;
-        for (int i = 0, seen = 0; i < count && seen < limit; i++)
-        {
-            CellRect rect = RectAround(anchor + GenRadial.RadialPattern[i], width, height);
-            if (!rect.InBounds(map) || rect.Cells.Any(cell => !cellOk(cell)) || (rectOk != null && !rectOk(rect)))
-            {
-                continue;
-            }
-            seen++;
-            float at = cost(rect);
-            if (at < best)
-            {
-                best = at;
-                found = rect;
-            }
-        }
-        return best < float.MaxValue;
-    }
-
-    private static CellRect RectAround(IntVec3 center, int width, int height)
-    {
-        return new CellRect(center.x - width / 2, center.z - height / 2, width, height);
-    }
-
-    private static bool LegacySite(Map map, IntVec3 anchor, int width, int height, ThingDef stuff, ColonyMindComponent state, bool roomSite,
-        Func<CellRect, IntVec3, bool> accepts, out CellRect rect, out IntVec3 door)
-    {
-        IntVec3 chosen = IntVec3.Invalid;
-        bool Fits(CellRect candidate)
-        {
-            bool towardAnchor = anchor.z >= candidate.CenterCell.z;
-            foreach (bool north in new[] { towardAnchor, !towardAnchor })
-            {
-                IntVec3 cell = new IntVec3(candidate.ContractedBy(1).CenterCell.x, 0, north ? candidate.maxZ : candidate.minZ);
-                IntVec3 outside = cell + (north ? IntVec3.North : IntVec3.South);
-                if (outside.InBounds(map) && (outside.Standable(map) || TreeOnly(map, outside)) && !Reserved(outside, state) && !HasConstruction(map, outside)
-                    && !Seals(map, candidate, outside) && (accepts == null || accepts(candidate, cell)))
-                {
-                    chosen = cell;
-                    return true;
-                }
-            }
-            return false;
-        }
-        foreach (bool site in roomSite ? new[] { true } : new[] { false, true })
-        {
-            float radius = site ? PlannerWeights.Build.RoomSearchRadius : PlannerWeights.Build.SearchRadius;
-            if (TryFindNearestRect(map, anchor, width, height, radius, c => BuildCell(map, c, stuff, state, site), Fits, out rect))
-            {
-                door = chosen;
-                return true;
-            }
-        }
-        rect = default;
-        door = IntVec3.Invalid;
-        return false;
-    }
-
-    internal static bool Seals(Map map, CellRect rect, IntVec3 outside)
-    {
-        int budget = Math.Max(SealBudgetFloor, rect.Area * SealBudgetPerCell);
-        var open = new HashSet<IntVec3>();
-        bool Passable(IntVec3 cell) => cell.InBounds(map) && !rect.Contains(cell) && cell.Walkable(map)
-            && !cell.GetThingList(map).Any(thing => thing is Blueprint or Frame && thing.def.entityDefToBuild is ThingDef { passability: Traversability.Impassable });
-        var starts = new List<IntVec3> { outside };
-        starts.AddRange(rect.ExpandedBy(1).EdgeCells.Where(Passable));
-        foreach (IntVec3 start in starts)
-        {
-            if (open.Contains(start) || !Passable(start))
-            {
-                continue;
-            }
-            var seen = new HashSet<IntVec3> { start };
-            var frontier = new Queue<IntVec3>();
-            frontier.Enqueue(start);
-            bool escaped = false;
-            while (frontier.Count > 0 && !escaped)
-            {
-                IntVec3 cell = frontier.Dequeue();
-                foreach (IntVec3 next in GenAdj.CardinalDirections.Select(d => cell + d))
-                {
-                    if (seen.Contains(next) || !Passable(next))
-                    {
-                        continue;
-                    }
-                    if (open.Contains(next) || seen.Count >= budget)
-                    {
-                        escaped = true;
-                        break;
-                    }
-                    seen.Add(next);
-                    frontier.Enqueue(next);
-                }
-            }
-            if (!escaped)
-            {
-                return true;
-            }
-            open.UnionWith(seen);
-        }
-        return false;
-    }
-
-    private const int SealBudgetFloor = 256;
-    private const int SealBudgetPerCell = 4;
-    private const int ReachBudget = 4096;
-
-    internal static bool Blocked(Map map, IntVec3 cell)
-    {
-        if (!cell.InBounds(map) || !cell.Walkable(map))
-        {
-            return true;
-        }
-        List<Thing> things = cell.GetThingList(map);
-        for (int i = 0; i < things.Count; i++)
-        {
-            if (things[i] is Blueprint or Frame && things[i].def.entityDefToBuild is ThingDef { passability: Traversability.Impassable })
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    internal static bool KeepsReach(Map map, CellRect footprint, ICollection<IntVec3> extra = null)
-    {
-        bool Closed(IntVec3 cell) => footprint.Contains(cell) || (extra != null && extra.Contains(cell)) || Blocked(map, cell);
-        var label = new Dictionary<IntVec3, int>();
-        var parent = new List<int>();
-        int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
-        var frontier = new Queue<IntVec3>();
-        foreach (IntVec3 cell in footprint.ExpandedBy(1).EdgeCells)
-        {
-            bool cardinal = footprint.Cells.Any(inside => inside.AdjacentToCardinal(cell));
-            if (cardinal && !Closed(cell) && !label.ContainsKey(cell))
-            {
-                label[cell] = parent.Count;
-                parent.Add(parent.Count);
-                frontier.Enqueue(cell);
-            }
-        }
-        int sets = parent.Count;
-        int seen = 0;
-        while (sets > 1 && frontier.Count > 0 && seen++ < ReachBudget)
-        {
-            IntVec3 cell = frontier.Dequeue();
-            foreach (IntVec3 step in GenAdj.CardinalDirections)
-            {
-                IntVec3 next = cell + step;
-                if (Closed(next))
-                {
-                    continue;
-                }
-                if (!label.TryGetValue(next, out int other))
-                {
-                    label[next] = label[cell];
-                    frontier.Enqueue(next);
-                    continue;
-                }
-                int a = Find(label[cell]);
-                int b = Find(other);
-                if (a != b)
-                {
-                    parent[a] = b;
-                    sets--;
-                }
-            }
-        }
-        return sets <= 1;
-    }
-
-    private static bool SlotFree(Map map, IntVec3 slot, Rot4 rot)
+    internal static bool SlotFree(Map map, IntVec3 slot, Rot4 rot)
     {
         foreach (IntVec3 cell in GenAdj.OccupiedRect(slot, rot, ThingDefOf.Bed.size))
         {
@@ -703,55 +478,6 @@ internal static class BuildPlanner
         return true;
     }
 
-    internal const string Unplaceable = "unplaceable";
-
-    internal static string Refusal(Map map, ThingDef def, IntVec3 cell, Rot4 rot, ThingDef stuff)
-    {
-        if (!GenConstruct.CanPlaceBlueprintAt(def, cell, rot, map, stuffDef: stuff).Accepted)
-        {
-            return Unplaceable;
-        }
-        if (def.passability == Traversability.Impassable && !KeepsReach(map, GenAdj.OccupiedRect(cell, rot, def.size)))
-        {
-            return "cuts_reach";
-        }
-        if (GenAdj.OccupiedRect(cell, rot, def.size).Cells.Any(c => c.GetThingList(map)
-                .Any(thing => thing is Blueprint or Frame && thing.Faction == Faction.OfPlayer && GenSpawn.SpawningWipes(def.blueprintDef, thing.def))))
-        {
-            return "wipes_planned";
-        }
-        return null;
-    }
-
-    internal static bool TryPlace(Map map, ThingDef def, IntVec3 cell, Rot4 rot, ThingDef stuff, string kind, ColonyMindComponent state, int now, int pawnId)
-    {
-        string refusal = Refusal(map, def, cell, rot, stuff);
-        if (refusal != null)
-        {
-            if (refusal != Unplaceable)
-            {
-                state.Skip(kind, refusal, now);
-            }
-            return false;
-        }
-        GenSpawn.WipeExistingThings(cell, rot, def.blueprintDef, map, DestroyMode.Deconstruct);
-        GenConstruct.PlaceBlueprintForBuild(def, cell, map, rot, Faction.OfPlayer, stuff);
-        state.Record(kind, def, stuff, cell, rot, now, -1, pawnId);
-        return true;
-    }
-
-    internal static Thing Spawn(Map map, ThingDef def, IntVec3 cell, Rot4 rot, string kind, ColonyMindComponent state, int now, int pawnId)
-    {
-        if (def.GetStatValueAbstract(StatDefOf.WorkToBuild) > 0f || !GenConstruct.CanPlaceBlueprintAt(def, cell, rot, map).Accepted)
-        {
-            return null;
-        }
-        Thing thing = ThingMaker.MakeThing(def);
-        thing.SetFactionDirect(Faction.OfPlayer);
-        Thing spawned = GenSpawn.Spawn(thing, cell, map, rot);
-        state.Record(kind, def, null, cell, rot, now, -1, pawnId);
-        return spawned;
-    }
 
     internal static ThingDef WallStuff(ColonyNeeds needs, int walls, int bedWood)
     {
@@ -785,52 +511,45 @@ internal static class BuildPlanner
 
     private static bool StockpileCell(Map map, IntVec3 cell, ColonyMindComponent state)
     {
-        return ZoneCell(map, cell, state) && cell.Standable(map) && !cell.GetTerrain(map).IsWater && !IsTree(map, cell);
+        return ZoneCell(map, cell, state) && cell.Standable(map) && !cell.GetTerrain(map).IsWater && !IsTree(map, cell) && !SettlementPlanner.Reserved(map, SettlementPlanner.Storeroom, cell);
     }
 
-    private static bool GrowCell(Map map, IntVec3 cell, float minFertility, ColonyMindComponent state)
+    internal static Dictionary<string, int> FieldBlockers(Map map, CellRect rect, ColonyMindComponent state)
     {
-        return ZoneCell(map, cell, state) && !cell.Roofed(map) && cell.GetFertility(map) >= minFertility && cell.GetFirstItem(map) == null && (!SitePlan.Enabled || !SitePlan.Block(map).ExpandedBy(1).Contains(cell));
+        float least = FoodCrops(map).Select(def => def.plant.fertilityMin).DefaultIfEmpty(0.5f).Min();
+        var counts = new Dictionary<string, int>();
+        void Count(string key) => counts[key] = counts.GetValueOrDefault(key) + 1;
+        foreach (IntVec3 cell in rect.ClipInsideMap(map))
+        {
+            if (!Designator_ZoneAdd.IsZoneableCell(cell, map).Accepted) Count("unzoneable");
+            else if (map.zoneManager.ZoneAt(cell) != null) Count("zoned");
+            else if (cell.GetEdifice(map) != null || HasConstruction(map, cell)) Count("built");
+            else if (SiteSearch.Reserved(cell, state)) Count("room");
+            else if (SettlementPlanner.Reserved(map, SettlementPlan.Fields, cell)) Count("district");
+            else if (cell.Roofed(map)) Count("roofed");
+            else if (cell.GetFertility(map) < least) Count("infertile");
+            else if (cell.GetFirstItem(map) != null) Count("item");
+            else if (SitePlan.Block(map).ExpandedBy(1).Contains(cell)) Count("block");
+            else Count("ok");
+        }
+        return counts;
+    }
+
+    private static bool GrowCell(Map map, IntVec3 cell, float minFertility, ColonyMindComponent state, bool anyDistrict = false)
+    {
+        return ZoneCell(map, cell, state) && (anyDistrict || !SettlementPlanner.Reserved(map, SettlementPlan.Fields, cell)) && !cell.Roofed(map) && cell.GetFertility(map) >= minFertility && cell.GetFirstItem(map) == null && !SitePlan.Block(map).ExpandedBy(1).Contains(cell);
     }
 
     private static bool ZoneCell(Map map, IntVec3 cell, ColonyMindComponent state)
     {
-        return Designator_ZoneAdd.IsZoneableCell(cell, map).Accepted && map.zoneManager.ZoneAt(cell) == null && cell.GetEdifice(map) == null && !HasConstruction(map, cell) && !Reserved(cell, state);
+        return Designator_ZoneAdd.IsZoneableCell(cell, map).Accepted && map.zoneManager.ZoneAt(cell) == null && cell.GetEdifice(map) == null && !HasConstruction(map, cell) && !SiteSearch.Reserved(cell, state);
     }
 
     internal static bool BuildCell(Map map, IntVec3 cell, ThingDef wallStuff, ColonyMindComponent state, bool roomSite = false)
     {
         return cell.InBounds(map) && !cell.InNoBuildEdgeArea(map) && !cell.Fogged(map) && (cell.Standable(map) || (roomSite && TreeOnly(map, cell))) && cell.GetEdifice(map) == null
             && map.zoneManager.ZoneAt(cell) == null && !HasConstruction(map, cell) && (roomSite || (cell.GetFirstItem(map) == null && !IsTree(map, cell)))
-            && !Reserved(cell, state) && !cell.GetTerrain(map).IsWater && !InteractionCells(map).Contains(cell) && GenConstruct.CanBuildOnTerrain(ThingDefOf.Wall, cell, map, Rot4.North, null, wallStuff);
-    }
-
-    private static Map interactionMap;
-    private static int interactionTick = -1;
-    private static readonly HashSet<IntVec3> interactionCells = new();
-
-    internal static HashSet<IntVec3> InteractionCells(Map map)
-    {
-        int now = Find.TickManager.TicksGame;
-        if (map == interactionMap && now == interactionTick)
-        {
-            return interactionCells;
-        }
-        interactionMap = map;
-        interactionTick = now;
-        interactionCells.Clear();
-        foreach (ThingRequestGroup group in new[] { ThingRequestGroup.BuildingArtificial, ThingRequestGroup.Blueprint, ThingRequestGroup.BuildingFrame })
-        {
-            foreach (Thing thing in map.listerThings.ThingsInGroup(group))
-            {
-                ThingDef def = thing is Blueprint or Frame ? thing.def.entityDefToBuild as ThingDef : thing.def;
-                if (def != null && def.HasSingleOrMultipleInteractionCells)
-                {
-                    interactionCells.AddRange(ThingUtility.InteractionCellsWhenAt(def, thing.Position, thing.Rotation, map));
-                }
-            }
-        }
-        return interactionCells;
+            && !SiteSearch.Reserved(cell, state) && !cell.GetTerrain(map).IsWater && !SiteSearch.InteractionCells(map).Contains(cell) && GenConstruct.CanBuildOnTerrain(ThingDefOf.Wall, cell, map, Rot4.North, null, wallStuff);
     }
 
     private static bool IsTree(Map map, IntVec3 cell)
@@ -849,18 +568,6 @@ internal static class BuildPlanner
         for (int i = 0; i < things.Count; i++)
         {
             if (things[i] is Blueprint || things[i] is Frame)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    internal static bool Reserved(IntVec3 cell, ColonyMindComponent state)
-    {
-        foreach (PlannedRoom planned in state.rooms)
-        {
-            if (SitePlan.Enabled ? planned.rect.Contains(cell) || SitePlan.Outward(planned.rect, planned.door) == cell : planned.rect.ExpandedBy(1).Contains(cell))
             {
                 return true;
             }

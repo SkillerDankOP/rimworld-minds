@@ -159,8 +159,17 @@ public class MindsMod : Mod
             Log.Error($"{Tag} colony decision contract failed to load; colonist decisions are disabled: {e}");
         }
         Settings = GetSettings<MindsSettings>();
+        try { Colony.Economy.EconomyConfig.Load(RootDir); }
+        catch (Exception error) { Log.Error($"{Tag} economy config failed to load; bills are not held to a need: {error}"); }
         try { CapacityContract.Load(RootDir); }
         catch (Exception error) { Log.Error($"{Tag} capacity planning is disabled: {error}"); }
+        try { SettlementConfig.Load(RootDir); }
+        catch (Exception error) { Log.Error($"{Tag} settlement planning is disabled: {error}"); }
+        StoresConfig.TryLoad(RootDir);
+        try { Narrative.ValuesConfig.Load(RootDir); }
+        catch (Exception error) { Log.Error($"{Tag} values contract failed to load; people hold no values: {error}"); }
+        try { Society.SocietyConfig.Load(RootDir, Narrative.ValuesConfig.Current?.Axes ?? throw new InvalidOperationException("values did not load")); }
+        catch (Exception error) { Log.Error($"{Tag} society contract failed to load; outsiders are thought about on the colonist cadence and act on no agenda: {error}"); }
         Instance = this;
         bool refused = Compat.Refusal.Evaluate(RootDir, LoadedModManager.RunningModsListForReading.Select(mod => mod.PackageId));
         if (refused)
@@ -198,10 +207,6 @@ public class MindsMod : Mod
             }
             try
             {
-                if (Environment.GetEnvironmentVariable("MINDS_PATCH_FAULT") == type.Name)
-                {
-                    throw new InvalidOperationException("MINDS_PATCH_FAULT");
-                }
                 Harmony.CreateClassProcessor(type).Patch();
                 patched++;
             }

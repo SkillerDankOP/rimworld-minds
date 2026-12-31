@@ -24,13 +24,21 @@ internal sealed class SliceBudget
         if (remaining <= 0) return 0;
         int ticksLeft = Math.Max(1, deadline - now);
         int share = (int)Math.Ceiling(remaining / (double)ticksLeft);
-        double budgetMs = itemMs <= 0 ? 0 : Math.Max(Math.Max(itemMs, overheadMs / OverheadShare), remaining * itemMs / ticksLeft);
         var clock = Stopwatch.StartNew();
         int done = 0;
-        while (done < remaining && (done < share || clock.Elapsed.TotalMilliseconds < budgetMs))
+        if (Gym.GymBoot.Active)
         {
-            if (!step()) break;
-            done++;
+            int count = Math.Min(remaining, Math.Max(share, Gym.GymBoot.SliceItems));
+            while (done < count && step()) done++;
+        }
+        else
+        {
+            double budgetMs = itemMs <= 0 ? 0 : Math.Max(Math.Max(itemMs, overheadMs / OverheadShare), remaining * itemMs / ticksLeft);
+            while (done < remaining && (done < share || clock.Elapsed.TotalMilliseconds < budgetMs))
+            {
+                if (!step()) break;
+                done++;
+            }
         }
         double ms = clock.Elapsed.TotalMilliseconds;
         if (done > 0)

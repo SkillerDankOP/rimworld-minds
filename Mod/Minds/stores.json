@@ -1,0 +1,59 @@
+{
+  "format": "minds-stores-v1",
+  "pass": {
+    "def": "How often the stores planner looks at the colony's goods, in ticks, and the longest it waits after landing for the room planner to claim its ground before laying out stores",
+    "cadence_ticks": 1250,
+    "first_ticks": 250
+  },
+  "layout": {
+    "def": "Stores laid out by kind near the colony's anchor: the search radius in cells, the stack slots kept per stack owned, the fewest and most cells of one kind's store, the most cells of the chunk dump, the cells added per pass, the days of ripening crops counted as soon owned, the growth share from which a crop counts, and the clearance in cells kept between a store of explosive goods and any heat or fire source",
+    "radius": 20,
+    "site_checks": 1600,
+    "margin": 1.5,
+    "min_cells": 4,
+    "max_cells": 48,
+    "chunk_cells": 12,
+    "grow_cells": 16,
+    "harvest_growth": 0.6,
+    "hazard_clearance": 6
+  },
+  "priorities": {
+    "def": "Storage priority of each kind's store once its roof stands, so the best store fills first and food stays below the kitchen's own stores, which the cooks reach first; exposed caps a store's priority while it lies mostly in the open; interim is the stopgap under an existing roof for the most valuable and most perishable goods while a roofed store is built",
+    "exposed": "Normal",
+    "perishable": "Preferred",
+    "medicine": "Important",
+    "gear": "Preferred",
+    "hazard": "Normal",
+    "materials": "Preferred",
+    "chunks": "Low",
+    "interim": "Critical"
+  },
+  "follow": {
+    "def": "Follow-through on a sheltered store: kinds whose store is roofed, the most support walls one roofing places, the most stacks the interim store takes, the silver a day a stack must lose to enter it, and the share of a store's cells under a roof from which it counts as built",
+    "roofed": ["perishable", "medicine", "gear", "materials", "hazard"],
+    "max_pillars": 4,
+    "interim_stacks": 16,
+    "interim_min_loss": 0.25,
+    "built_share": 0.9
+  },
+  "haul": {
+    "def": "Hauling demand and prompt hauls: the silver a day of loss among waiting stacks, or the count of waiting stacks outside a crisis, at which demand reaches its full share, that share as added work demand, the silver a day a waiting stack must lose to be hauled at once, how many prompt hauls one pass queues, and how long before one stack is sent again, in ticks",
+    "loss_scale": 20,
+    "count_scale": 30,
+    "demand": 0.4,
+    "prompt_loss": 1,
+    "prompts": 3,
+    "retry_ticks": 15000
+  },
+  "open": {
+    "def": "Items whose only use is to be opened or used: how many are opened in one pass, and how long a def whose option queued no job is left alone, in ticks",
+    "per_pass": 2,
+    "retry_ticks": 60000
+  },
+  "wild": {
+    "def": "Response to wild animals eating the colony's food: how far back a meal counts in ticks, the nutrition eaten from which the colony responds, and the cooldown per animal in ticks",
+    "window_ticks": 30000,
+    "min_nutrition": 0.05,
+    "animal_ticks": 7500
+  }
+}

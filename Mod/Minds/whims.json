@@ -81,7 +81,7 @@
       "memory": "I secretly took {item}: {reason}", "target_memory": "Some of my things went missing."
     },
     {
-      "kind": "leave", "description": "think seriously about leaving the colony for good", "target": "none", "needs_target": false,
+      "kind": "leave", "description": "tell the colony what is wrong and that you will leave within days unless it changes", "target": "none", "needs_target": false,
       "cooldown_days": 5, "hours": [0, 24], "effect": "leave", "importance": 7,
       "memory": "I thought hard about leaving the colony: {reason}"
     }

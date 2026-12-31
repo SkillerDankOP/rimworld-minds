@@ -18,6 +18,11 @@ internal static class ColonistHostilityPatch
             __result = crisis;
             return false;
         }
+        if (pawn.Faction == Faction.OfPlayer && pawn.CurJobDef == JobDefOf.TendPatient && pawn.Map != null
+            && CombatState.For(pawn.Map).ContinuingGroundTend(pawn))
+        {
+            return true;
+        }
         if (!PostureSeam.ColonistQualifies(pawn))
         {
             if (!Colony.MentalCrisis.Spared(pawn))

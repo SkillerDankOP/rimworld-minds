@@ -497,7 +497,7 @@ internal static class Wildlife
             string composition = Composition(map, threat);
             if (forecasts.TryGetValue(predator.thingIDNumber, out var known) && known.composition == composition && !known.hunt) continue;
             float attack = FoodSecurity.FightLoss(colonists, predator);
-            bool hunt = huntLoss != null && huntLoss(predator) < attack;
+            bool hunt = huntLoss != null && huntLoss(predator) < attack && Huntable(predator, colonists);
             if (forecasts.Count > 512) forecasts.Clear();
             forecasts[predator.thingIDNumber] = (composition, hunt);
             if (Gym.GymBoot.Active) Log.Message($"{MindsMod.Tag} predator {predator.def.defName} would hunt {prey.LabelShort} in {ticks / GenDate.TicksPerHour:0} h, attack loss {attack:0.00}, hunt loss {(huntLoss == null ? -1f : huntLoss(predator)):0.00}, {(hunt ? "hunt" : "leave")}");
@@ -508,6 +508,21 @@ internal static class Wildlife
         return marked;
     }
 
+    internal static bool Quarry(Pawn animal, List<Pawn> colonists, Map map)
+    {
+        Func<Pawn, float> risk = FoodSecurity.HuntRisk(colonists, map);
+        return risk != null && risk(animal) <= FoodSecurity.SafeHuntLoss && Huntable(animal, colonists);
+    }
+
+    internal static bool Huntable(Pawn animal, List<Pawn> colonists)
+    {
+        if (!colonists.Any(p => p.Ideo?.IsVeneratedAnimal(animal) == true)) return true;
+        Pawn hunter = PawnPick.Best(colonists, WorkTypeDefOf.Hunting, animal.Position);
+        if (hunter == null) return false;
+        IdeoForecast cost = IdeoValues.Forecast(hunter, HistoryEventDefOf.HuntedVeneratedAnimal, colonists);
+        return !cost.Unwilling && cost.Self + cost.Witness >= 0f;
+    }
+
     internal static int Settle(Map map, ColonyMindComponent state)
     {
         if (!ThreatResponse.Acting) Forecast(map, Find.TickManager.TicksGame);
@@ -515,6 +530,8 @@ internal static class Wildlife
         WildlifeAssessment assessment = Assess(map);
         return Unmark(map, state, animal => !animal.Downed && (!assessment.Engage || !Hostile(animal)));
     }
+
+    internal static bool Responding(Pawn pawn) => issued.TryGetValue(pawn.thingIDNumber, out Job job) && pawn.CurJob == job;
 
     internal static Job Respond(Pawn pawn)
     {
@@ -534,7 +551,13 @@ internal static class Wildlife
 
     private static bool Pressing(WildlifeThreat threat)
     {
-        return threat.Target?.Faction == Faction.OfPlayer || threat.Animal.Map.areaManager.Home[threat.Animal.Position];
+        return threat.Target?.Faction == Faction.OfPlayer || threat.Animal.Map.areaManager.Home[threat.Animal.Position] || Guards(threat.Animal);
+    }
+
+    private static bool Guards(Pawn animal)
+    {
+        float clear = PostureContract.TriageClearCells;
+        return animal.Map.mapPawns.SpawnedPawnsInFaction(Faction.OfPlayer).Any(p => p.Downed && p.RaceProps.Humanlike && p.Position.InHorDistOf(animal.Position, clear));
     }
 
     internal static int Dispatch(Map map, int now)
@@ -562,7 +585,8 @@ internal static class Wildlife
     private static bool Free(Pawn pawn)
     {
         return Authority.Able(pawn) && !pawn.Drafted && pawn.jobs != null && !PawnUtility.PlayerForcedJobNowOrSoon(pawn) && pawn.carryTracker?.CarriedThing == null
-            && pawn.CurJobDef != JobDefOf.Rescue && pawn.CurJobDef != JobDefOf.TendPatient && pawn.CurJobDef != JobDefOf.FeedPatient;
+            && !PostureActions.IsRescueJob(pawn.CurJob) && pawn.CurJobDef != JobDefOf.TendPatient && pawn.CurJobDef != JobDefOf.FeedPatient
+            && CombatState.For(pawn.Map)?.Ward(pawn).ward == null;
     }
 
     private static Job EngageJob(Pawn pawn, Pawn animal)

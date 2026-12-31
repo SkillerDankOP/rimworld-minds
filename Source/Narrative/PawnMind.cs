@@ -14,6 +14,7 @@ public class MindMemory : IExposable
     public int other = -1;
     public float amount;
     public string from;
+    public int by = -1;
 
     public void ExposeData()
     {
@@ -25,6 +26,31 @@ public class MindMemory : IExposable
         Scribe_Values.Look(ref other, "other", -1);
         Scribe_Values.Look(ref amount, "amount");
         Scribe_Values.Look(ref from, "from");
+        Scribe_Values.Look(ref by, "by", -1);
+    }
+}
+
+public class MindCaptive : IExposable
+{
+    public int tick = -1;
+    public float defiance;
+    public float resist = 1f;
+    public float escape = 1f;
+    public float convert = 1f;
+    public string stance;
+    public string reason;
+    public int seenSeq;
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref tick, "tick", -1);
+        Scribe_Values.Look(ref defiance, "defiance");
+        Scribe_Values.Look(ref resist, "resist", 1f);
+        Scribe_Values.Look(ref escape, "escape", 1f);
+        Scribe_Values.Look(ref convert, "convert", 1f);
+        Scribe_Values.Look(ref stance, "stance");
+        Scribe_Values.Look(ref reason, "reason");
+        Scribe_Values.Look(ref seenSeq, "seenSeq");
     }
 }
 
@@ -58,6 +84,8 @@ public class MindGoal : IExposable
     public int expires;
     public bool fulfilled;
     public string source;
+    public string origin;
+    public int targetId = -1;
 
     internal bool Active(int now)
     {
@@ -83,6 +111,63 @@ public class MindGoal : IExposable
         Scribe_Values.Look(ref expires, "expires");
         Scribe_Values.Look(ref fulfilled, "fulfilled");
         Scribe_Values.Look(ref source, "source");
+        Scribe_Values.Look(ref origin, "origin");
+        Scribe_Values.Look(ref targetId, "targetId", -1);
+    }
+}
+
+public class MindGrievance : IExposable
+{
+    internal const string Open = "open";
+    internal const string Settled = "settled";
+    internal const string Lapsed = "lapsed";
+
+    public int raised;
+    public int deadline;
+    public string cause;
+    public string reason;
+    public int answers;
+    public List<string> answeredBy = new();
+    public string state = Open;
+    public int closed = -1;
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref raised, "raised");
+        Scribe_Values.Look(ref deadline, "deadline");
+        Scribe_Values.Look(ref cause, "cause");
+        Scribe_Values.Look(ref reason, "reason");
+        Scribe_Values.Look(ref answers, "answers");
+        Scribe_Collections.Look(ref answeredBy, "answeredBy", LookMode.Value);
+        Scribe_Values.Look(ref state, "state", Open);
+        Scribe_Values.Look(ref closed, "closed", -1);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            answeredBy ??= new List<string>();
+        }
+    }
+}
+
+public class MindProposal : IExposable
+{
+    internal const string Whim = "whim";
+    internal const string Goal = "goal";
+
+    public string what;
+    public string kind;
+    public string target;
+    public int targetId = -1;
+    public float score;
+    public string reason;
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref what, "what");
+        Scribe_Values.Look(ref kind, "kind");
+        Scribe_Values.Look(ref target, "target");
+        Scribe_Values.Look(ref targetId, "targetId", -1);
+        Scribe_Values.Look(ref score, "score");
+        Scribe_Values.Look(ref reason, "reason");
     }
 }
 
@@ -227,6 +312,8 @@ public class PawnMind : IExposable
     public int concernTick = -1;
     public int nextDeliberation = -1;
     public int lastDeliberation = -1;
+    internal int escortJob = -1;
+    internal int escortedHunt = -1;
     public bool workAssessed;
     public bool workDefaults;
     public bool baselineTaken;
@@ -242,6 +329,19 @@ public class PawnMind : IExposable
     public Dictionary<string, int> backoffCount = new();
     public List<MindAmbition> ambitions = new();
     public int ambitionTick = -1;
+    public MindValues values = new();
+    public List<MindShift> shifts = new();
+    public List<float> drift = new();
+    public string driftAxes;
+    public int driftSeq;
+    public List<MindProposal> proposals = new();
+    public MindGrievance grievance;
+    public int arrived = -1;
+    public int seen = -1;
+    public int thought = -1;
+    public int visits;
+    public List<MindBelief> regard = new();
+    public MindCaptive captive;
 
     internal int NewSinceReflection
     {
@@ -398,6 +498,8 @@ public class PawnMind : IExposable
         Scribe_Values.Look(ref concernTick, "concernTick", -1);
         Scribe_Values.Look(ref nextDeliberation, "nextDeliberation", -1);
         Scribe_Values.Look(ref lastDeliberation, "lastDeliberation", -1);
+        Scribe_Values.Look(ref escortJob, "escortJob", -1);
+        Scribe_Values.Look(ref escortedHunt, "escortedHunt", -1);
         Scribe_Values.Look(ref workAssessed, "workAssessed");
         Scribe_Values.Look(ref workDefaults, "workDefaults");
         Scribe_Values.Look(ref baselineTaken, "baselineTaken");
@@ -413,8 +515,29 @@ public class PawnMind : IExposable
         Scribe_Collections.Look(ref backoffCount, "backoffCount", LookMode.Value, LookMode.Value);
         Scribe_Collections.Look(ref ambitions, "ambitions", LookMode.Deep);
         Scribe_Values.Look(ref ambitionTick, "ambitionTick", -1);
+        Scribe_Deep.Look(ref values, "values");
+        Scribe_Collections.Look(ref shifts, "shifts", LookMode.Deep);
+        Scribe_Collections.Look(ref drift, "drift", LookMode.Value);
+        Scribe_Values.Look(ref driftAxes, "driftAxes");
+        Scribe_Values.Look(ref driftSeq, "driftSeq");
+        Scribe_Collections.Look(ref proposals, "proposals", LookMode.Deep);
+        Scribe_Deep.Look(ref grievance, "grievance");
+        Scribe_Values.Look(ref arrived, "arrived", -1);
+        Scribe_Values.Look(ref seen, "seen", -1);
+        Scribe_Values.Look(ref thought, "thought", -1);
+        Scribe_Values.Look(ref visits, "visits");
+        Scribe_Collections.Look(ref regard, "regard", LookMode.Deep);
+        Scribe_Deep.Look(ref captive, "captive");
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
+            regard ??= new List<MindBelief>();
+            regard.RemoveAll(b => b == null);
+            drift ??= new List<float>();
+            proposals ??= new List<MindProposal>();
+            proposals.RemoveAll(p => p == null);
+            values ??= new MindValues();
+            shifts ??= new List<MindShift>();
+            shifts.RemoveAll(s => s == null);
             ambitions ??= new List<MindAmbition>();
             ambitions.RemoveAll(a => a == null || a.family.NullOrEmpty());
             tasks ??= new List<MindTask>();

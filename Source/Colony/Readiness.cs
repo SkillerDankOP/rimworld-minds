@@ -268,12 +268,18 @@ internal static class Readiness
             };
             if (value.HasValue) result[binding.Metric] = value.Value;
         }
+        float wield = Weapon(def) ? WieldMood(pawn, def) - WieldMood(pawn, pawn.equipment?.Primary?.def) : 0f;
+        if (wield != 0f && pawn.needs?.mood != null)
+            foreach (ObservationBinding binding in ColonyDecisionContract.Current.Observations.Where(b => b.Source == "need" && b.Def == pawn.needs.mood.def.defName))
+                result[binding.Metric] = pawn.needs.mood.CurLevel + wield / 100f;
         return result;
     }
 
     internal static bool Demanded(Pawn pawn, Dictionary<string, float> observed) => ColonyDecisionContract.Current.Objectives
         .Any(spec => ColonyDecisionContract.Current.Observations.Any(b => b.Source == Source && b.Metric == spec.Value)
             && ObjectiveModel.State(spec, observed).Demand > 0f);
+
+    internal static bool Protects(Pawn pawn) => pawn.equipment != null && !pawn.WorkTagIsDisabled(WorkTags.Violent) && Demanded(pawn, ObjectiveModel.Observe(pawn));
 
     internal static List<ThingDef> Products(Pawn pawn)
     {
@@ -352,6 +358,51 @@ internal static class Readiness
         if (pawn.equipment == null || pawn.WorkTagIsDisabled(WorkTags.Violent)) return "cannot_fight";
         if (target is ThingWithComps weapon && action == "stock" && (weapon.ParentHolder is Pawn_EquipmentTracker || !EquipmentUtility.CanEquip(weapon, pawn)))
             return "cannot_equip";
+        float mood = WieldMood(pawn, def);
+        ThingDef stuff = target?.Stuff ?? (def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null);
+        if (mood < 0f && pawn.Spawned && Alternatives(pawn, mood, Power(pawn, def, stuff, target) * PlannerWeights.Crisis.WeaponAdequacy).Any())
+            return "despised_weapon";
         return null;
+    }
+
+    internal sealed record WeaponSwap(ThingWithComps Weapon, ThingWithComps Held, float Gain, float Power);
+
+    private static ThoughtDef wielding;
+
+    internal static float WieldMood(Pawn pawn, ThingDef def)
+    {
+        if (!ModsConfig.IdeologyActive || pawn.Ideo == null || !Weapon(def)) return 0f;
+        wielding ??= DefDatabase<ThoughtDef>.GetNamedSilentFail("WieldingNobleOrDespisedWeapon");
+        if (wielding?.stages == null || wielding.stages.Count < 2 || ThoughtUtility.ThoughtNullified(pawn, wielding)) return 0f;
+        return pawn.Ideo.GetDispositionForWeapon(def) switch
+        {
+            IdeoWeaponDisposition.Noble => wielding.stages[0].baseMoodEffect,
+            IdeoWeaponDisposition.Despised => wielding.stages[1].baseMoodEffect,
+            _ => 0f,
+        };
+    }
+
+    private static float Power(Pawn pawn, ThingDef def, ThingDef stuff, Thing thing)
+    {
+        (float dps, _, float melee) = Offence(pawn, def, stuff, thing, Snapshot(pawn.Map).ThreatRange);
+        return Math.Max(dps, melee);
+    }
+
+    private static IEnumerable<WeaponSwap> Alternatives(Pawn pawn, float mood, float floor) => pawn.Map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon)
+        .OfType<ThingWithComps>()
+        .Where(w => w.Spawned && Weapon(w.def) && WieldMood(pawn, w.def) > mood && !w.IsForbidden(pawn) && !w.IsBurning() && !w.Position.Fogged(w.Map)
+            && EquipmentUtility.CanEquip(w, pawn) && pawn.CanReserveAndReach(w, PathEndMode.ClosestTouch, Danger.Some))
+        .Select(w => new WeaponSwap(w, pawn.equipment?.Primary, WieldMood(pawn, w.def) - mood, Power(pawn, w.def, w.Stuff, w)))
+        .Where(s => s.Power >= floor);
+
+    internal static WeaponSwap Respected(Pawn pawn)
+    {
+        ThingWithComps held = pawn.equipment?.Primary;
+        if (held == null || !pawn.Spawned || pawn.Drafted || pawn.WorkTagIsDisabled(WorkTags.Violent) || !PlannerWeights.Ready
+            || held.TryGetComp<CompBladelinkWeapon>()?.CodedPawn == pawn) return null;
+        float mood = WieldMood(pawn, held.def);
+        if (mood >= 0f) return null;
+        return Alternatives(pawn, mood, Power(pawn, held.def, held.Stuff, held) * PlannerWeights.Crisis.WeaponAdequacy)
+            .OrderByDescending(s => s.Gain).ThenByDescending(s => s.Power).ThenBy(s => s.Weapon.thingIDNumber).FirstOrDefault();
     }
 }

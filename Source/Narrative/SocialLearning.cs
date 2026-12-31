@@ -114,6 +114,7 @@ internal static class SocialLearning
     private static Pawn pickPawn;
     private static float pickMax;
     private static bool pickActive;
+    private static readonly Dictionary<(Pawn, InteractionDef), bool> refusals = new();
     private static Pawn fightA;
     private static Pawn fightB;
     private static int fightTick = -1;
@@ -170,7 +171,7 @@ internal static class SocialLearning
             return;
         }
         PawnMind mind = component.MindOf(pawn.thingIDNumber);
-        if (mind == null || mind.social.entries.Count == 0)
+        if (mind == null || (mind.social.entries.Count == 0 && mind.beliefs.Count == 0 && !mind.goals.Any(g => g.targetId >= 0)))
         {
             return;
         }
@@ -181,7 +182,7 @@ internal static class SocialLearning
             {
                 continue;
             }
-            max = Math.Max(max, mind.social.Value(candidate.thingIDNumber));
+            max = Math.Max(max, Value(mind, candidate));
         }
         if (float.IsNegativeInfinity(max))
         {
@@ -196,6 +197,7 @@ internal static class SocialLearning
     internal static void ClearPick()
     {
         pickActive = false;
+        refusals.Clear();
         pickMind = null;
         pickPawn = null;
         pickMax = 0f;
@@ -207,24 +209,44 @@ internal static class SocialLearning
         {
             return false;
         }
-        float value = pickMind.social.Value(recipient.thingIDNumber);
+        var key = (recipient, def);
+        if (refusals.TryGetValue(key, out bool refused))
+        {
+            NarrativeComponent.Count("social_pick_reused");
+            return refused;
+        }
+        refused = RollRefusal(pawn, recipient, def);
+        refusals[key] = refused;
+        return refused;
+    }
+
+    private static bool RollRefusal(Pawn pawn, Pawn recipient, InteractionDef def)
+    {
+        float value = Value(pickMind, recipient);
         float weight = Math.Max((float)Math.Exp((value - pickMax) / Config.Temperature), Config.Floor);
         if (weight >= 1f || Rand.Chance(weight))
         {
-            return KindRefuses(pawn, def);
+            return KindRefuses(pawn, recipient, def);
         }
-        NarrativeComponent.Count("social_bias");
+        NarrativeComponent.Count(Beliefs.Regard(pickMind, recipient.thingIDNumber, Beliefs.Social, out _) < 0f ? "social_bias_belief" : "social_bias");
         return true;
     }
 
-    private static bool KindRefuses(Pawn pawn, InteractionDef def)
+    internal static float Value(PawnMind mind, Pawn candidate)
     {
-        float factor = SocialStyle.KindFactor(pawn, def);
+        return mind.social.Value(candidate.thingIDNumber) + Beliefs.Regard(mind, candidate.thingIDNumber, Beliefs.Social, out _)
+            + InnerLife.Favour(mind, candidate.thingIDNumber, Find.TickManager.TicksGame);
+    }
+
+    private static bool KindRefuses(Pawn pawn, Pawn recipient, InteractionDef def)
+    {
+        float belief = Beliefs.KindFactor(pawn, recipient, def);
+        float factor = SocialStyle.KindFactor(pawn, def) * belief;
         if (factor >= 1f || Rand.Chance(factor))
         {
             return false;
         }
-        NarrativeComponent.Count("social_kind_bias");
+        NarrativeComponent.Count(belief < 1f ? "social_kind_belief" : "social_kind_bias");
         return true;
     }
 

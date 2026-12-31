@@ -16,6 +16,11 @@ internal sealed class PostureContext
     internal Pawn NearestEnemy;
     internal float NearestEnemyDist = float.MaxValue;
     internal Pawn DownedAlly;
+    internal bool Triaged;
+    internal Building_Bed WardBed;
+    internal Pawn ChargeTarget;
+    internal Pawn ShootTarget;
+    internal IntVec3 MoveCell = IntVec3.Invalid;
     internal Pawn WeakestEnemy;
     internal IntVec3 SafePoint;
     internal float[] Obs;
@@ -162,6 +167,10 @@ internal static class PostureObservation
     internal static float ThreatRadius => PostureContract.DangerRadius;
 
     internal static float CoverRadius => coverRadius;
+
+    internal static float SafeRadius => safeRadius;
+
+    internal static float WeakestRadius => weakestRadius;
 
     internal static void Bind()
     {
@@ -502,8 +511,15 @@ internal static class CoverSearch
 {
     private static readonly List<(IntVec3 cell, float chance, int away)> candidates = new();
     private static readonly HashSet<int> coverCells = new();
+    private static readonly IntVec3[] single = new IntVec3[1];
 
     internal static IntVec3 Best(Pawn pawn, IntVec3 threat, float radius, Predicate<IntVec3> extra, bool reserve, out float chance)
+    {
+        single[0] = threat;
+        return Best(pawn, single, radius, extra, reserve, out chance);
+    }
+
+    internal static IntVec3 Best(Pawn pawn, IReadOnlyList<IntVec3> threats, float radius, Predicate<IntVec3> extra, bool reserve, out float chance)
     {
         Map map = pawn.Map;
         IntVec3 origin = pawn.Position;
@@ -530,66 +546,81 @@ internal static class CoverSearch
         for (int i = 0; i < count; i++)
         {
             IntVec3 cell = origin + GenRadial.RadialPattern[i];
-            if (!coverCells.Contains(map.cellIndices.CellToIndex(cell)) || !Usable(pawn, cell, threat, extra, reserve))
+            if (!coverCells.Contains(map.cellIndices.CellToIndex(cell)) || !Usable(pawn, cell, threats, extra, reserve))
             {
                 continue;
             }
-            float block = CoverUtility.CalculateOverallBlockChance(cell, threat, map);
+            (float block, int away) = Score(cell, threats, map);
             if (block > 0f)
             {
-                candidates.Add((cell, block, cell.DistanceToSquared(threat)));
+                candidates.Add((cell, block, away));
             }
         }
-        candidates.Sort((a, b) => a.chance != b.chance ? b.chance.CompareTo(a.chance) : b.away.CompareTo(a.away));
-        foreach ((IntVec3 cell, float cellChance, int _) in candidates)
+        if (First(pawn, out IntVec3 found, out chance))
         {
-            if (cell == pawn.Position || pawn.CanReach(cell, PathEndMode.OnCell, Danger.Deadly))
-            {
-                chance = cellChance;
-                return cell;
-            }
+            return found;
         }
-        return BestExhaustive(pawn, threat, radius, extra, reserve, out chance);
-    }
-
-    private static bool Usable(Pawn pawn, IntVec3 cell, IntVec3 threat, Predicate<IntVec3> extra, bool reserve)
-    {
-        Map map = pawn.Map;
-        if (!cell.InBounds(map) || cell == threat || !cell.Standable(map) || (extra != null && !extra(cell)))
-        {
-            return false;
-        }
-        return !reserve || cell == pawn.Position || map.pawnDestinationReservationManager.CanReserve(cell, pawn);
-    }
-
-    private static IntVec3 BestExhaustive(Pawn pawn, IntVec3 threat, float radius, Predicate<IntVec3> extra, bool reserve, out float chance)
-    {
-        Map map = pawn.Map;
         candidates.Clear();
-        int count = GenRadial.NumCellsInRadius(radius);
         for (int i = 0; i < count; i++)
         {
-            IntVec3 cell = pawn.Position + GenRadial.RadialPattern[i];
-            if (!cell.InBounds(map) || cell == threat || !cell.Standable(map) || (extra != null && !extra(cell)))
+            IntVec3 cell = origin + GenRadial.RadialPattern[i];
+            if (Usable(pawn, cell, threats, extra, reserve))
             {
-                continue;
+                (float block, int away) = Score(cell, threats, map);
+                candidates.Add((cell, block, away));
             }
-            if (reserve && cell != pawn.Position && !map.pawnDestinationReservationManager.CanReserve(cell, pawn))
-            {
-                continue;
-            }
-            candidates.Add((cell, CoverUtility.CalculateOverallBlockChance(cell, threat, map), cell.DistanceToSquared(threat)));
         }
-        candidates.Sort((a, b) => a.chance != b.chance ? b.chance.CompareTo(a.chance) : b.away.CompareTo(a.away));
-        foreach ((IntVec3 cell, float cellChance, int _) in candidates)
+        if (First(pawn, out found, out chance))
         {
-            if (cell == pawn.Position || pawn.CanReach(cell, PathEndMode.OnCell, Danger.Deadly))
-            {
-                chance = cellChance;
-                return cell;
-            }
+            return found;
         }
         chance = 0f;
         return IntVec3.Invalid;
+    }
+
+    private static (float block, int away) Score(IntVec3 cell, IReadOnlyList<IntVec3> threats, Map map)
+    {
+        float block = 0f;
+        int away = int.MaxValue;
+        for (int t = 0; t < threats.Count; t++)
+        {
+            block += CoverUtility.CalculateOverallBlockChance(cell, threats[t], map);
+            away = Math.Min(away, cell.DistanceToSquared(threats[t]));
+        }
+        return (block / threats.Count, away);
+    }
+
+    private static bool First(Pawn pawn, out IntVec3 found, out float chance)
+    {
+        candidates.Sort((a, b) => a.chance != b.chance ? b.chance.CompareTo(a.chance) : b.away.CompareTo(a.away));
+        foreach ((IntVec3 cell, float cellChance, int _) in candidates)
+        {
+            if (cell == pawn.Position || pawn.CanReach(cell, PathEndMode.OnCell, Danger.Deadly))
+            {
+                found = cell;
+                chance = cellChance;
+                return true;
+            }
+        }
+        found = IntVec3.Invalid;
+        chance = 0f;
+        return false;
+    }
+
+    private static bool Usable(Pawn pawn, IntVec3 cell, IReadOnlyList<IntVec3> threats, Predicate<IntVec3> extra, bool reserve)
+    {
+        Map map = pawn.Map;
+        if (!cell.InBounds(map) || !cell.Standable(map) || (extra != null && !extra(cell)))
+        {
+            return false;
+        }
+        for (int t = 0; t < threats.Count; t++)
+        {
+            if (cell == threats[t])
+            {
+                return false;
+            }
+        }
+        return !reserve || cell == pawn.Position || map.pawnDestinationReservationManager.CanReserve(cell, pawn);
     }
 }

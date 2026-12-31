@@ -20,6 +20,10 @@ internal static class PostureContract
     internal static float StickinessLogit { get; private set; }
     internal static float DangerRadius { get; private set; }
     internal static int CombatTimeout { get; private set; }
+    internal static float TriageClearCells { get; private set; }
+    internal static int SelfCareBleedTicks { get; private set; }
+    internal static float SelfCarePainShock { get; private set; }
+    internal static float SelfCareConsciousness { get; private set; }
     internal static string[] ObsNames { get; private set; }
     internal static float[] ObsLow { get; private set; }
     internal static float[] ObsHigh { get; private set; }
@@ -60,7 +64,12 @@ internal static class PostureContract
         StickinessLogit = root.GetProperty("stickiness_logit").GetSingle();
         DangerRadius = root.GetProperty("danger_radius_cells").GetSingle();
         CombatTimeout = Positive(root.GetProperty("engagement"), "combat_timeout_ticks", path);
-        fields =new Dictionary<string, Dictionary<string, float>>();
+        TriageClearCells = PositiveFloat(root.GetProperty("triage"), "hostile_clear_cells", path);
+        JsonElement care = root.GetProperty("self_care");
+        SelfCareBleedTicks = Positive(care, "bleed_out_ticks_at_or_below", path);
+        SelfCarePainShock = PositiveFloat(care, "pain_shock_fraction_at_or_above", path);
+        SelfCareConsciousness = PositiveFloat(care, "consciousness_at_or_below", path);
+        fields = new Dictionary<string, Dictionary<string, float>>();
 
         List<JsonElement> obs = root.GetProperty("observation").EnumerateArray().OrderBy(o => o.GetProperty("i").GetInt32()).ToList();
         ObsNames = new string[obs.Count];
@@ -122,6 +131,7 @@ internal static class PostureContract
         SkillGainAxes = AxisTable(root.GetProperty("temperament_skill_gains"), path);
         GeneAxes = AxisTable(root.GetProperty("temperament_genes"), path);
         PreceptAxes = AxisTable(root.GetProperty("temperament_precepts"), path);
+        UtilityPosturePolicy.Load(modRoot);
         Dictionary<string, float[]> mood = AxisTable(root.GetProperty("temperament_mood"), path);
         MoodBelowMinorBreak = mood.TryGetValue("below_minor_break", out float[] below) ? below : throw new InvalidDataException($"{path}: temperament_mood has no below_minor_break");
         Dictionary<string, float[]> roles = AxisTable(root.GetProperty("temperament_role_bias"), path);
@@ -153,6 +163,12 @@ internal static class PostureContract
     {
         int value = root.GetProperty(key).GetInt32();
         return value > 0 ? value : throw new InvalidDataException($"{path}: {key} must be positive");
+    }
+
+    private static float PositiveFloat(JsonElement root, string key, string path)
+    {
+        float value = root.GetProperty(key).GetSingle();
+        return value > 0f ? value : throw new InvalidDataException($"{path}: {key} must be positive");
     }
 
     private static Dictionary<string, float> NumericFields(JsonElement entry, string idKey)

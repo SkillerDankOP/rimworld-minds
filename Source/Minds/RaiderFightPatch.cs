@@ -57,12 +57,17 @@ internal static class RaiderFightPatch
                 return true;
             }
             PostureContext ctx = PostureSeam.Decide(pawn, out int action);
-            if (action == PostureContract.Hold || action == PostureContract.Advance)
+            if (PostureSeam.FightsVanilla(pawn, ctx, action))
             {
                 __state = action;
                 return true;
             }
             Job job = PostureActions.Make(ctx, action);
+            if (PostureSeam.StandsIdle(job, action))
+            {
+                __result = null;
+                return false;
+            }
             state.SetPosture(pawn, PostureSeam.Adopt(pawn, job, __instance), action);
             __result = job;
             return false;

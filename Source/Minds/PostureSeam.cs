@@ -5,6 +5,7 @@ using RimWorld;
 using Verse;
 using Verse.AI;
 using WaylithMinds.Colony;
+using WaylithMinds.Colony.Tactics;
 using WaylithMinds.Gym;
 
 namespace WaylithMinds.Minds;
@@ -15,6 +16,8 @@ internal static class PostureSeam
         AccessTools.MethodDelegate<Func<JobGiver_AIFightEnemy, Pawn, Job>>(AccessTools.Method(typeof(JobGiver_AIFightEnemy), "TryGiveJob"));
 
     private static readonly Dictionary<int, (int progress, int releasedUntil)> control = new();
+
+    internal static void Reset() => control.Clear();
 
     internal static bool Bypass { get; private set; }
 
@@ -32,7 +35,9 @@ internal static class PostureSeam
                 return true;
             }
             Threats(pawn, out bool near, out bool any);
-            return Held(pawn, near || (any && CombatState.For(pawn.Map).WithinCombat(pawn, Find.TickManager.TicksGame)));
+            CombatState state = CombatState.For(pawn.Map);
+            bool engaged = near || any && !DoctorCalled(pawn, state) && (state.WithinCombat(pawn, Find.TickManager.TicksGame) || pawn.Faction == Faction.OfPlayer && Rally.Called(pawn));
+            return Held(pawn, engaged);
         }
         finally
         {
@@ -67,6 +72,11 @@ internal static class PostureSeam
         return true;
     }
 
+    private static bool DoctorCalled(Pawn pawn, CombatState state)
+    {
+        return pawn.Faction == Faction.OfPlayer && pawn.workSettings?.WorkIsActive(WorkTypeDefOf.Doctor) == true && state.PatientWaiting();
+    }
+
     private static void Progress(Pawn pawn, float dealt, float taken)
     {
         if ((dealt > 0f || taken > 0f) && control.TryGetValue(pawn.thingIDNumber, out (int progress, int releasedUntil) held))
@@ -77,7 +87,14 @@ internal static class PostureSeam
 
     internal static bool ColonistQualifies(Pawn pawn)
     {
-        return pawn.Faction != null && pawn.Faction == Faction.OfPlayer && !pawn.Drafted && !PawnUtility.PlayerForcedJobNowOrSoon(pawn) && Engaged(pawn);
+        return pawn.Faction != null && pawn.Faction == Faction.OfPlayer && !pawn.Drafted && !Ordered(pawn) && Engaged(pawn);
+    }
+
+    private static bool Ordered(Pawn pawn)
+    {
+        Job job = pawn.CurJob;
+        bool planned = job != null && job.def == JobDefOf.TendPatient && job.workGiverDef == null && !job.draftedTend;
+        return PawnUtility.PlayerForcedJobNowOrSoon(pawn) && !(planned && CombatState.ThreatNear(pawn, pawn.Position, PostureContract.DangerRadius));
     }
 
     internal static bool HandOver(Pawn pawn, bool held)
@@ -113,7 +130,21 @@ internal static class PostureSeam
             track.LastDecisionTick = Find.TickManager.TicksGame;
             PostureContext ctx = PostureObservation.Build(pawn);
             float[] stale = PosturePolicies.LastSample.Weights;
-            action = PosturePolicies.Decide(ctx.Obs, pawn, PredatorBar(pawn, ctx));
+            int? rule = Rule(pawn, ctx, state, track);
+            string why = "rule";
+            if (rule == null)
+            {
+                (action, why) = Resolve.Direct(pawn, ctx, track, PosturePolicies.Decide(ctx.Obs, pawn, Masks(pawn, ctx)));
+            }
+            else
+            {
+                action = rule.Value;
+            }
+            RaidOps.Decided(pawn, track.LastAction, action, why);
+            if (action != track.LastAction)
+            {
+                track.ActionSince = track.LastDecisionTick;
+            }
             track.LastAction = action;
             (float[] weights, float total) = PosturePolicies.LastSample;
             (float dealt, float taken, float ally) = state.TakeSinceDecision(pawn);
@@ -125,6 +156,124 @@ internal static class PostureSeam
         finally
         {
             HookTimer.Stop(Hook.Seam, started);
+        }
+    }
+
+    private static int? Rule(Pawn pawn, PostureContext ctx, CombatState state, PawnTrack track)
+    {
+        if (ctx.Hostile)
+        {
+            return null;
+        }
+        bool caring = PostureActions.NeedsCare(pawn) && !Resolve.FightsOn(pawn);
+        if (caring != track.Caring)
+        {
+            track.Caring = caring;
+            if (caring && GymBoot.Active)
+            {
+                PostureActions.Care(ctx, out string where);
+                GymNote($"self-care: {pawn} leaves for {where}, {HealthUtility.TicksUntilDeathDueToBloodLoss(pawn)} ticks to bleed out, attacker {state.AttackerKind(pawn)}");
+            }
+        }
+        if (caring)
+        {
+            return PostureContract.Flee;
+        }
+        (Pawn ward, Building_Bed bed) = state.Ward(pawn);
+        if (ward == null)
+        {
+            return null;
+        }
+        NoteWard(pawn, state, track, ward, bed, "posture");
+        ctx.DownedAlly = ward;
+        ctx.WardBed = bed;
+        ctx.Triaged = true;
+        return PostureContract.Rescue;
+    }
+
+    private static void NoteWard(Pawn pawn, CombatState state, PawnTrack track, Pawn ward, Building_Bed bed, string path)
+    {
+        if (track.Ward != ward)
+        {
+            track.Ward = ward;
+            GymNote($"triage rescue: {pawn} takes {ward} under {path}, {HealthUtility.TicksUntilDeathDueToBloodLoss(ward)} ticks to bleed out, "
+                + $"to {bed?.def.defName ?? "the casualty point"}, attacker {state.AttackerKind(ward)}");
+        }
+    }
+
+    internal static Job Fetch(Pawn pawn)
+    {
+        if (pawn.Map == null || pawn.Faction != Faction.OfPlayer || !PosturePolicies.Active)
+        {
+            return null;
+        }
+        CombatState state = CombatState.For(pawn.Map);
+        (Pawn ward, Building_Bed bed) = state.Ward(pawn);
+        if (ward == null)
+        {
+            return null;
+        }
+        Job job = PostureActions.Fetch(pawn, ward, bed, state.CasualtyPoint());
+        if (job != null)
+        {
+            NoteWard(pawn, state, state.Track(pawn), ward, bed, "vanilla");
+        }
+        return job;
+    }
+
+    private static bool[] Masks(Pawn pawn, PostureContext ctx)
+    {
+        bool[] bar = PredatorBar(pawn, ctx);
+        if (ctx.Hostile)
+        {
+            return DefenceOps.FightOn ? FightOnBar(pawn, ctx.Obs, bar) : bar;
+        }
+        ctx.ChargeTarget = PostureActions.ChargeTarget(pawn);
+        Pawn target = ctx.ChargeTarget ?? ctx.NearestEnemy;
+        if (target != null && PostureActions.HoldsRanged(pawn) && MeleeCache.Value(target) > MeleeCache.Value(pawn))
+        {
+            bar = PosturePolicies.Bar(bar, PostureContract.Charge);
+        }
+        return PostBar(pawn, bar);
+    }
+
+    private static bool[] PostBar(Pawn pawn, bool[] bar)
+    {
+        ThreatAssignment post = ThreatResponse.PostOf(pawn);
+        if (post == null || !pawn.Position.InHorDistOf(post.Cell, DefenceContract.Get.PostHoldCells))
+        {
+            return bar;
+        }
+        PawnTrack track = CombatState.For(pawn.Map).Track(pawn);
+        if (track.PostNoted != post.Cell)
+        {
+            track.PostNoted = post.Cell;
+            GymNote($"post held: {pawn} on its post at {post.Cell}, fallback line {post.FallbackCell}");
+        }
+        return PosturePolicies.Bar(PosturePolicies.Bar(bar, PostureContract.Advance), PostureContract.Charge);
+    }
+
+    private static bool[] FightOnBar(Pawn pawn, float[] o, bool[] bar)
+    {
+        DefenceContract c = DefenceContract.Get;
+        if (o[c.FleeHp] <= c.FleeHpAtOrBelow || o[c.FleeAlliesLost] >= c.FleeAlliesLostAtOrAbove)
+        {
+            return bar;
+        }
+        PawnTrack track = CombatState.For(pawn.Map).Track(pawn);
+        if (!track.FleeMasked)
+        {
+            track.FleeMasked = true;
+            GymNote($"flee masked: {pawn} fights on at hp {o[c.FleeHp]:0.00}, allies lost {o[c.FleeAlliesLost]:0.00}");
+        }
+        return PosturePolicies.Bar(bar, c.FleeAction);
+    }
+
+    internal static void GymNote(string text)
+    {
+        if (GymBoot.Active)
+        {
+            Log.Message($"{MindsMod.Tag} {text}");
         }
     }
 
@@ -174,26 +323,18 @@ internal static class PostureSeam
         return null;
     }
 
-    private static bool Armed(Pawn pawn)
-    {
-        return pawn.equipment?.Primary?.def.IsRangedWeapon == true;
-    }
-
-    private static readonly bool PreyMask = System.Environment.GetEnvironmentVariable("MINDS_PREDATOR_PREY_MASK") != "0";
-    private static readonly bool EngagedMask = System.Environment.GetEnvironmentVariable("MINDS_ENGAGED_MASK") != "0";
-
     private static bool[] PredatorBar(Pawn pawn, PostureContext ctx)
     {
         if (pawn.Faction != Faction.OfPlayer || !PlannerWeights.Ready)
         {
             return null;
         }
-        Pawn hunter = PreyMask ? Hunter(pawn, ctx.NearestEnemy) : null;
+        Pawn hunter = Hunter(pawn, ctx.NearestEnemy);
         if (hunter != null)
         {
             bool inReach = hunter.Position.AdjacentTo8WayOrInside(pawn.Position);
             bool escapable = inReach && pawn.GetStatValue(StatDefOf.MoveSpeed) > hunter.GetStatValue(StatDefOf.MoveSpeed) && PostureActions.Refuge(pawn, hunter).IsValid;
-            return PosturePolicies.PredatorBar(hunter.InAggroMentalState, true, inReach, escapable, ctx.DownedAlly != null, Armed(pawn));
+            return PosturePolicies.PredatorBar(hunter.InAggroMentalState, true, inReach, escapable, ctx.DownedAlly != null, PostureActions.HoldsRanged(pawn));
         }
         Pawn animal = ctx.NearestEnemy;
         if (animal?.RaceProps?.Animal != true || ThreatResponse.Owns(animal))
@@ -202,11 +343,11 @@ internal static class PostureSeam
         }
         if (!Unbeatable(pawn, animal))
         {
-            return EngagedMask ? PosturePolicies.Engaged(ctx.DownedAlly != null) : null;
+            return PosturePolicies.Engaged(ctx.DownedAlly != null);
         }
         Pawn prey = PostureActions.PreyOf(animal);
         bool caught = prey != null && prey.Faction == Faction.OfPlayer && animal.Position.AdjacentTo8WayOrInside(prey.Position);
-        return PosturePolicies.PredatorBar(animal.InAggroMentalState || caught, false, false, false, ctx.DownedAlly != null, Armed(pawn));
+        return PosturePolicies.PredatorBar(animal.InAggroMentalState || caught, false, false, false, ctx.DownedAlly != null, PostureActions.HoldsRanged(pawn));
     }
 
     internal static Job EntryJob(Pawn pawn, ThinkNode source)
@@ -287,14 +428,21 @@ internal static class PostureSeam
             PostureContext ctx = Decide(pawn, out int action);
             if (action == track.Posture)
             {
+                Retarget(pawn, ctx, action);
                 return;
             }
             Job job = null;
-            if (!colonist && track.FightGiver != null && (action == PostureContract.Hold || action == PostureContract.Advance))
+            if (!colonist && track.FightGiver != null && FightsVanilla(pawn, ctx, action))
             {
                 job = VanillaFightJob(track.FightGiver, pawn);
             }
             job = job == null ? PostureActions.Make(ctx, action) : PostureActions.Persist(job);
+            if (!colonist && StandsIdle(job, action))
+            {
+                state.ClearPosture(pawn);
+                pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                return;
+            }
             state.SetPosture(pawn, job, action);
             pawn.jobs.StartJob(job, JobCondition.InterruptForced);
         }
@@ -307,6 +455,33 @@ internal static class PostureSeam
         {
             HookTimer.Stop(Hook.Seam, started);
         }
+    }
+
+    internal static bool FightsVanilla(Pawn pawn, PostureContext ctx, int action)
+    {
+        return action == PostureContract.Hold || action == PostureContract.Advance && Resolve.InReach(pawn, ctx.NearestEnemy);
+    }
+
+    private static void Retarget(Pawn pawn, PostureContext ctx, int action)
+    {
+        Pawn target = action == PostureContract.Hold ? ctx.ShootTarget : action == PostureContract.Charge ? ctx.ChargeTarget : null;
+        if (ctx.Hostile || (target == null || pawn.CurJob.targetA.Thing == target) && !ctx.MoveCell.IsValid)
+        {
+            return;
+        }
+        if (pawn.CurJobDef == JobDefOf.AttackStatic)
+        {
+            pawn.CurJob.targetA = target;
+            return;
+        }
+        Job job = PostureActions.Make(ctx, action);
+        CombatState.For(pawn.Map).SetPosture(pawn, job, action);
+        pawn.jobs.StartJob(job, JobCondition.InterruptForced, cancelBusyStances: false);
+    }
+
+    internal static bool StandsIdle(Job job, int action)
+    {
+        return action == PostureContract.Advance && (job.def == JobDefOf.Wait_Combat || job.def == JobDefOf.Wait);
     }
 
     internal static void Fail(Pawn pawn, Exception e)

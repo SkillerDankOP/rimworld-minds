@@ -13,12 +13,15 @@ namespace WaylithMinds.Colony;
 
 internal static class CapacityPlanner
 {
-    internal static readonly ICapacityDomain[] Domains = { new StorageCapacity(), new ProductionCapacity(), new Acquisition(), new InstallCapacity() };
+    internal static readonly ICapacityDomain[] Domains = { new StorageCapacity(), new ProductionCapacity(), new Acquisition(), new InstallCapacity(), new PowerCapacity() };
     private static CapacityContract Limits => CapacityContract.Current;
 
     internal static IEnumerable<(ColonyDecision decision, DecisionAttempt attempt)> Active(ColonyMindComponent state) =>
         (state.journal?.Decisions ?? new()).SelectMany(d => d.Attempts.Where(a => a.Capacity != null
             && !ColonyDecisionContract.Current.Terminal(a.State)).Select(a => (d, a)));
+
+    internal static int ActorOf(ColonyMindComponent state, CapacityExecution run) =>
+        Active(state).FirstOrDefault(e => e.attempt.Capacity == run).decision?.Actor ?? -1;
 
     internal static bool ResourceClaimed(ColonyMindComponent state, int id, CapacityExecution except = null, float outbid = 0f) =>
         CapabilityPlanner.Active(state).Any(e => e.attempt.Execution.Resources.Contains(id))
@@ -26,6 +29,14 @@ internal static class CapacityPlanner
 
     internal static void Tick(ColonyMindComponent state, int now)
     {
+        try { ColdShelter.Tick(state, now); }
+        catch (Exception error) { Log.ErrorOnce($"{MindsMod.Tag} cold shelter assessment failed: {error}", 0x61a03); }
+        try { if (ColonyMindComponent.Enabled && Limits?.Power != null) PowerGrid.Switch(state, now); }
+        catch (Exception error) { Log.ErrorOnce($"{MindsMod.Tag} load shedding failed: {error}", 0x61a04); }
+        try { Infirmary.Tick(state, now); }
+        catch (Exception error) { Log.ErrorOnce($"{MindsMod.Tag} infirmary fitting failed: {error}", 0x61a05); }
+        try { if (Gym.CapacityProbe.Admits("settlement")) SettlementPlanner.Tick(state, now); }
+        catch (Exception error) { Log.ErrorOnce($"{MindsMod.Tag} settlement planning failed: {error}", 0x61a06); }
         try { TickCore(state, now); }
         catch (Exception error)
         {
@@ -57,6 +68,7 @@ internal static class CapacityPlanner
         for (int order = 0; order < Domains.Length; order++)
         {
             ICapacityDomain next = Domains[order];
+            if (!Gym.CapacityProbe.Admits(next.Key)) continue;
             int running = active.Count(run => run.Proposal.Domain == next.Key);
             if (running >= Limits.PlansFor(next.Key)) state.Skip("capacity", "domain_plan_in_flight", now);
             CapacityObservation observed = next.Observe(state, now);
@@ -148,8 +160,9 @@ internal static class CapacityPlanner
                 Resources = first.domain.Binds(proposal).Distinct().ToList(), Measures = first.domain.Measures(proposal).ToList() };
             state.capacityState.Observation = first.observation;
             state.journal.Advance(attempt, "issued", now, "capacity_plan_committed");
-            Chronicle.Add(Chronicle.Decision, actor, "Minds_CapacityPlan".Translate().Resolve(), "Minds_CapacityReason".Translate(first.observation.Deficit).Resolve());
-            state.decisionsBy[actor.thingIDNumber] = state.decisionsBy.GetValueOrDefault(actor.thingIDNumber) + 1;
+            bool power = first.domain.Key == PowerCapacity.Domain;
+            DecisionRecord.Write(actor, first.domain.Key, (power ? "Minds_CapacityPlanPower" : "Minds_CapacityPlan").Translate().Resolve(),
+                (power ? "Minds_CapacityReasonPower" : "Minds_CapacityReason").Translate(first.observation.Deficit).Resolve());
             Track(state, decision, attempt, now);
         }
         ColonyDecisions.Emit(state, decision, now);
@@ -185,17 +198,18 @@ internal static class CapacityPlanner
     internal static int StockClaimed(ColonyMindComponent state, ThingDef def, CapacityExecution except = null, float outbid = 0f) => def == null ? 0
         : Active(state).Where(e => e.attempt.Capacity != except && (outbid <= 0f || Utility(e.attempt.Capacity) >= outbid)).Sum(e => e.attempt.Capacity.Proposal.Stock?.GetValueOrDefault(def.defName) ?? 0);
 
-    private static readonly HashSet<string> AcuteMetrics = new() { "food", "rest" };
-
-    private static bool Acute(ColonyMindComponent state)
+    private static bool AcuteGoal(string goal)
     {
-        foreach (NeedObservation need in state.needObservations.Where(o => o.Present && o.Demand >= Limits.UrgentDemand))
-        {
-            ObjectiveSpec spec = ObjectiveModel.Find(need.Goal);
-            if (spec != null && (AcuteMetrics.Contains(spec.Value) || AcuteMetrics.Contains(spec.WeightMetric))) return true;
-        }
-        return false;
+        ObjectiveSpec spec = ObjectiveModel.Find(goal);
+        return spec != null && (Limits.AcuteMetrics.Contains(spec.Value) || Limits.AcuteMetrics.Contains(spec.WeightMetric));
     }
+
+    internal static HashSet<int> AcuteActors(IEnumerable<NeedObservation> needs, float urgent, Func<string, bool> acuteGoal) =>
+        needs.Where(o => o.Present && o.Demand >= urgent && acuteGoal(o.Goal)).Select(o => o.Actor).ToHashSet();
+
+    internal static bool YieldsToAcute(bool urgent, int actor, IReadOnlySet<int> acute) => !urgent && acute.Contains(actor);
+
+    private static readonly HashSet<CapacityExecution> keptThroughAcute = new();
 
     private static void Track(ColonyMindComponent state, ColonyDecision decision, DecisionAttempt attempt, int now)
     {
@@ -209,7 +223,13 @@ internal static class CapacityPlanner
         if (now >= attempt.Deadline) { Finish(state, decision, attempt, "expired", "capacity_benefit_unobserved", now); return; }
         ICapacityDomain domain = Domains.SingleOrDefault(d => d.Key == run.Proposal.Domain);
         if (domain == null) { Finish(state, decision, attempt, "cancelled", "authority_or_contract_changed", now); return; }
-        if (!domain.Urgent(run) && Acute(state)) { Finish(state, decision, attempt, "cancelled", "urgent_need_precedence", now); return; }
+        HashSet<int> acute = AcuteActors(state.needObservations, Limits.UrgentDemand, AcuteGoal);
+        if (YieldsToAcute(domain.Urgent(run), decision.Actor, acute)) { Finish(state, decision, attempt, "cancelled", "urgent_need_precedence", now); return; }
+        if (Gym.GymBoot.Active && acute.Count > 0 && domain.Urgent(run) && keptThroughAcute.Add(run))
+        {
+            if (keptThroughAcute.Count > 256) keptThroughAcute.Clear();
+            Log.Message($"{MindsMod.Tag} capacity {domain.Key} plan kept through acute need of {acute.Count} pawn(s), actor acute {acute.Contains(decision.Actor)}, day {now / (float)GenDate.TicksPerDay:0.00}");
+        }
         if (run.Destination >= 0)
         {
             IHaulDestination destination = StorageCapacity.Destination(state.map, run.DestinationKind, run.Destination);
@@ -232,9 +252,7 @@ internal static class CapacityPlanner
         foreach (WorkTypeDef work in domain.WorkNeeded(run))
         {
             if (run.WorkLeases.Any(l => l.Work == work.defName)) continue;
-            bool leased = colonists.Where(p => Authority.Able(p) && !p.Drafted && p.workSettings?.EverWork == true && !p.WorkTypeIsDisabled(work))
-                .OrderByDescending(p => p.workSettings.GetPriority(work)).ThenBy(p => p.thingIDNumber)
-                .Any(p => WorkLeases.Borrow(p, work, run.WorkLeases, now));
+            bool leased = PawnPick.Ranked(colonists, work).Any(p => WorkLeases.Borrow(p, work, run.WorkLeases, now));
             if (!leased) { Finish(state, decision, attempt, "blocked", "no_work_authority", now); return; }
         }
         foreach (CapacityNode node in PrerequisiteGraph.Order(run.Proposal.Nodes, Limits.MaxNodes))
@@ -277,6 +295,8 @@ internal static class CapacityPlanner
 
     private static readonly Dictionary<string, List<int>> overruns = new();
 
+    static CapacityPlanner() => GameReset.Register(overruns.Clear);
+
     internal static int Schedule(ICapacityDomain domain, CapacityProposal proposal)
     {
         if (proposal?.LeadTicks is not > 0) return domain.Timeout;
@@ -291,7 +311,7 @@ internal static class CapacityPlanner
         if (proposal?.LeadTicks is not > 0 || proposal.Domain == null) return;
         if (!overruns.TryGetValue(proposal.Domain, out List<int> seen)) overruns[proposal.Domain] = seen = new List<int>();
         seen.Add(Math.Max(0, now - attempt.Tick - proposal.LeadTicks));
-        if (seen.Count > 64) seen.RemoveAt(0);
+        if (seen.Count > Limits.OverrunWindow) seen.RemoveAt(0);
     }
 
     private static void Finish(ColonyMindComponent state, ColonyDecision decision, DecisionAttempt attempt, string terminal, string reason, int now)
@@ -336,20 +356,6 @@ internal static class CapacityPlanner
         }
     }
 
-    internal static void ConstructionReplaced(Map map, int previous, Thing created)
-    {
-        ColonyMindComponent state = ColonyMindComponent.For(map);
-        if (state == null || created?.Spawned != true) return;
-        var entry = Active(state).FirstOrDefault(e => e.attempt.Capacity.Construction == previous);
-        if (entry.attempt == null) return;
-        CapacityExecution run = entry.attempt.Capacity;
-        run.Resources.Remove(previous);
-        run.Bind(created.thingIDNumber);
-        run.Construction = created.thingIDNumber;
-        if (created is Building_Storage storage) StorageCapacity.BindBuilt(state, run, storage);
-        ColonyDecisions.Emit(state, entry.decision, Find.TickManager.TicksGame);
-    }
-
     internal static bool MatchesConstruction(CapacityExecution run, Thing thing)
     {
         CapacityNode node = run.Proposal.Nodes.SingleOrDefault(n => n.Action == "construct");
@@ -375,7 +381,7 @@ internal static class CapacityPlanner
             || proposal.Cells.Any(c => c?.Length != 2 || c.Any(n => n < 0))
             || proposal.Cells.Select(c => (c[0], c[1])).Distinct().Count() != proposal.Cells.Count
             || proposal.Targets == null || proposal.Targets.Count == 0 || proposal.Targets.Count > (Limits?.MaxItems ?? 128)
-            || proposal.Targets.Any(t => t.Thing < 0 || (t.Thing == 0 && proposal.Domain is not ("production" or "acquisition")) || string.IsNullOrWhiteSpace(t.Def) || t.Count <= 0)
+            || proposal.Targets.Any(t => t.Thing < 0 || (t.Thing == 0 && proposal.Domain is not ("production" or "acquisition" or PowerCapacity.Domain)) || string.IsNullOrWhiteSpace(t.Def) || t.Count <= 0)
             || proposal.Domain == "production" && !(proposal.Nodes ?? new()).Any(n => n.Action == "bill")
             || proposal.Domain == "acquisition" && (proposal.Action != "acquire" || proposal.Targets.Count != 1 || proposal.Targets[0].Kind is not (Acquisition.Material or Acquisition.Sow))
             || (proposal.Nodes ?? new()).Count(n => n?.Action == "construct") > 1
@@ -416,31 +422,5 @@ internal static class CapacityPlanner
             || terminal && (run.Claimed.Count != 0 || run.Measures.Count != 0)
             || run.Failure != null && (string.IsNullOrWhiteSpace(run.Failure) || !terminal))
             throw new InvalidDataException("invalid saved capacity execution");
-    }
-}
-
-[HarmonyPatch(typeof(Blueprint), nameof(Blueprint.TryReplaceWithSolidThing))]
-internal static class CapacityBlueprintObservation
-{
-    private static void Postfix(Blueprint __instance, Thing createdThing, bool __result)
-    {
-        try { if (__result && createdThing?.Map != null) CapacityPlanner.ConstructionReplaced(createdThing.Map, __instance.thingIDNumber, createdThing); }
-        catch (Exception error) { Log.ErrorOnce($"{MindsMod.Tag} capacity blueprint observation failed: {error}", 0x61a03); }
-    }
-}
-
-[HarmonyPatch(typeof(Frame), nameof(Frame.CompleteConstruction))]
-internal static class CapacityConstructionObservation
-{
-    private static void Prefix(Frame __instance, out (Map map, IntVec3 cell) __state) => __state = (__instance.Map, __instance.Position);
-    private static void Postfix(Frame __instance, (Map map, IntVec3 cell) __state)
-    {
-        if (!__instance.Destroyed || __state.map == null) return;
-        try
-        {
-            Building built = __state.cell.GetThingList(__state.map).OfType<Building>().FirstOrDefault(b => b.def == __instance.def.entityDefToBuild);
-            if (built != null) CapacityPlanner.ConstructionReplaced(__state.map, __instance.thingIDNumber, built);
-        }
-        catch (Exception error) { Log.ErrorOnce($"{MindsMod.Tag} capacity construction observation failed: {error}", 0x61a04); }
     }
 }

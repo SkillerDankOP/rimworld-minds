@@ -3,8 +3,22 @@ using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
+using WaylithMinds.Narrative;
 
 namespace WaylithMinds.Colony;
+
+internal sealed class RestingFeed : IExposable
+{
+    internal int Doctor;
+    internal int Job;
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref Doctor, "doctor");
+        Scribe_Values.Look(ref Job, "job");
+    }
+}
+
 
 internal static class CrisisPlanner
 {
@@ -15,7 +29,6 @@ internal static class CrisisPlanner
     private const string MedicalSpotDef = "SleepingSpot";
 
     private static List<WorkGiver_Scanner> careGivers;
-    private static readonly Dictionary<(int patient, JobDef job), int> lastCare = new();
 
     internal const string FoodCrisis = "food";
     internal const string ColdCrisis = "cold";
@@ -28,6 +41,16 @@ internal static class CrisisPlanner
     private static Map crisisMap;
     private static int crisisTick = -1;
     private static string crisisKind;
+
+    static CrisisPlanner()
+    {
+        GameReset.Register(() =>
+        {
+            crisisMap = null;
+            crisisTick = -1;
+            crisisKind = null;
+        });
+    }
 
     internal static string Crisis(Map map)
     {
@@ -47,7 +70,15 @@ internal static class CrisisPlanner
 
     private static string AssessCrisis(Map map, int now)
     {
-        List<Pawn> colonists = ColonyNeeds.ColonistsOf(map);
+        return Assess(ColonyNeeds.ColonistsOf(map), () =>
+        {
+            ColonyView view = ColonyMindComponent.Enabled ? ColonyMindComponent.For(map)?.View(now) : null;
+            return (view?.Inputs.NutritionDays ?? ColonyNeeds.Compute(map).NutritionDays, view?.Climate);
+        });
+    }
+
+    internal static string Assess(List<Pawn> colonists, System.Func<(float nutritionDays, ClimateState climate)> world)
+    {
         if (colonists.Any(pawn => pawn.needs?.food?.Starving == true))
         {
             return StarvingCrisis;
@@ -64,20 +95,20 @@ internal static class CrisisPlanner
         {
             return null;
         }
-        ColonyView view = ColonyMindComponent.Enabled ? ColonyMindComponent.For(map)?.View(now) : null;
-        if ((view?.Inputs.NutritionDays ?? ColonyNeeds.Compute(map).NutritionDays) < PlannerWeights.Supply.UrgentFoodDays)
+        (float nutritionDays, ClimateState climate) = world();
+        if (nutritionDays < PlannerWeights.Supply.UrgentFoodDays)
         {
             return FoodCrisis;
         }
-        if (view == null)
+        if (climate == null)
         {
             return null;
         }
-        if (view.Climate.UnsafeHeat)
+        if (climate.UnsafeHeat)
         {
             return HeatCrisis;
         }
-        return view.Climate.UnsafeCold ? ColdCrisis : null;
+        return climate.UnsafeCold ? ColdCrisis : null;
     }
 
     internal static (int colonists, int animals) Retreat(Map map, ColonyMindComponent state, Pawn threat, Pawn leader, int now)
@@ -159,89 +190,277 @@ internal static class CrisisPlanner
             .OrderByDescending(def => def.priorityInType).Select(def => def.Worker).OfType<WorkGiver_Scanner>().ToList();
     }
 
-    internal static JobDef Treat(Pawn doctor, Pawn patient, int now)
+    internal static JobDef Treat(ColonyMindComponent state, Pawn doctor, Pawn patient, int now, bool interrupt)
     {
-        if (doctor.jobs == null || doctor.Drafted || Treating(doctor))
+        if (doctor.jobs == null || doctor.Drafted || Treating(doctor) && !interrupt)
         {
             return null;
         }
         float bleed = PlannerWeights.Crisis.BleedRate;
         foreach (WorkGiver_Scanner scanner in CareGivers())
         {
-            if (doctor.WorkTypeIsDisabled(scanner.def.workType) || scanner.ShouldSkip(doctor) || !scanner.HasJobOnThing(doctor, patient))
+            if (doctor.WorkTypeIsDisabled(scanner.def.workType) || scanner.MissingRequiredCapacity(doctor) != null
+                || scanner.ShouldSkip(doctor) || !scanner.HasJobOnThing(doctor, patient))
             {
                 continue;
             }
             Job job = scanner.JobOnThing(doctor, patient);
-            if (job == null || Recent(patient, job.def, now))
+            if (job == null || !state.cooldowns.Ready(CareMark(job.def), now, GenDate.TicksPerHour, patient.thingIDNumber))
             {
                 continue;
             }
-            bool urgent = patient.Downed || patient.health.hediffSet.BleedRateTotal > bleed;
-            if (doctor.jobs.TryTakeOrderedJob(job, JobTag.Misc, requestQueueing: !urgent))
+            bool urgent = interrupt || patient.Downed || patient.health.hediffSet.BleedRateTotal > bleed;
+            bool issued = job.def == JobDefOf.FeedPatient ? TryFeed(doctor, job, urgent)
+                : doctor.jobs.TryTakeOrderedJob(job, JobTag.Misc, requestQueueing: !urgent);
+            if (issued)
             {
-                lastCare[(patient.thingIDNumber, job.def)] = now;
+                state.cooldowns.Mark(CareMark(job.def), now, patient.thingIDNumber);
+                if (job.def == JobDefOf.FeedPatient && doctor.CurJob != job && doctor.jobs.curDriver is JobDriver_LayDown)
+                    state.restingFeeds[patient.thingIDNumber] = new RestingFeed { Doctor = doctor.thingIDNumber, Job = job.loadID };
                 return job.def;
             }
         }
         return null;
     }
 
-    private static bool Recent(Pawn patient, JobDef def, int now)
+    private static bool TryFeed(Pawn doctor, Job job, bool urgent, bool allowQueue = true)
     {
-        if (lastCare.Count > 256)
+        Thing food = job.targetA.Thing;
+        Pawn patient = job.targetB.Pawn;
+        if (!doctor.Awake() || PawnUtility.PlayerForcedJobNowOrSoon(doctor) || doctor.jobs.jobQueue.Any(q => q.job.playerForced)
+            || food == null || food.IsForbidden(doctor) || patient == null || patient.IsForbidden(doctor)
+            || food is not Building_NutrientPasteDispenser && FoodUtility.GetMaxAmountToPickup(food, doctor, job.count) <= 0) return false;
+
+        Job current = doctor.CurJob;
+        bool idle = current == null || current.def.isIdle || doctor.mindState.IsIdle;
+        bool canStart = (idle || urgent) && CanStartFeed(doctor, current);
+        if (!canStart && !allowQueue) return false;
+
+        job.playerForced = false;
+        if (!job.TryMakePreToilReservations(doctor, errorOnFailed: false))
         {
-            foreach (var stale in lastCare.Where(entry => now - entry.Value >= GenDate.TicksPerDay).Select(entry => entry.Key).ToList())
-            {
-                lastCare.Remove(stale);
-            }
+            doctor.ClearReservationsForJob(job);
+            return false;
         }
-        return lastCare.TryGetValue((patient.thingIDNumber, def), out int last) && now - last < GenDate.TicksPerHour;
+
+        if (canStart)
+        {
+            int jobId = job.loadID;
+            doctor.jobs.StartJob(job, current == null ? JobCondition.None : JobCondition.InterruptOptional,
+                resumeCurJobAfterwards: current != null && !idle && !IsTreatJob(current.def), tag: JobTag.Misc, preToilReservationsCanFail: true);
+            return job.loadID == jobId && (doctor.CurJob == job || allowQueue && doctor.jobs.jobQueue.Contains(job));
+        }
+
+        doctor.jobs.jobQueue.EnqueueLast(job, JobTag.Misc);
+        return true;
     }
+
+    private static bool CanStartFeed(Pawn doctor, Job current) => doctor.jobs.IsCurrentJobPlayerInterruptible()
+        && current?.def.forceCompleteBeforeNextJob != true && current?.def.casualInterruptible != false;
+
+    private static string CareMark(JobDef job) => Cooldowns.Care + ":" + (job?.defName ?? MedicalSpotKind);
+
+    internal static bool CareOff;
 
     internal static int DispatchCare(Map map, ColonyMindComponent state, List<Pawn> colonists, int now)
     {
-        int sent = 0;
-        foreach (Pawn patient in Untreated(colonists).Where(p => !Attended(map, p))
-            .OrderByDescending(p => p.Downed && !p.InBed()).ThenByDescending(p => p.health.hediffSet.BleedRateTotal))
+        if (CareOff)
         {
-            List<Pawn> carers = colonists.Where(c => Carer(c, patient))
-                .OrderBy(c => c.workSettings.GetPriority(WorkTypeDefOf.Doctor)).ThenBy(c => c.Position.DistanceToSquared(patient.Position)).ToList();
-            if (carers.Count > 0 && patient.Downed && !patient.InBed() && !Recent(patient, null, now)
-                && RestUtility.FindBedFor(patient, carers[0], checkSocialProperness: false) == null)
+            return 0;
+        }
+        var clock = new Dictionary<Pawn, long>();
+        long Clock(Pawn pawn) => clock.TryGetValue(pawn, out long ticks) ? ticks : clock[pawn] = TicksToDeath(pawn);
+        var taken = new HashSet<Pawn>();
+        int sent = 0;
+        List<Pawn> untreated = Untreated(colonists);
+        Pawn doctor = PawnPick.Best(colonists, WorkTypeDefOf.Doctor);
+        List<string> cared = untreated.Count == 0 && state.careSet.Count == 0 || doctor == null ? new List<string>() : SetCare(state.View(now).Needs, state);
+        if (cared.Count > 0)
+        {
+            DecisionRecord.Write(doctor, Concerns.Hospital, "Minds_DoCare".Translate(string.Join(", ", cared)).Resolve(), "Minds_ConcernCareFit".Translate(untreated.Count).Resolve());
+        }
+        if (state.restingFeeds.Count > 0 && now % GenDate.TicksPerHour == 0)
+        {
+            foreach (int id in state.restingFeeds.Keys.Where(id => FindRestingFeed(colonists, state.restingFeeds[id]).job == null).ToList())
+                state.restingFeeds.Remove(id);
+        }
+        var patients = untreated.Select(p => (pawn: p, attended: Attended(map, p)))
+            .Where(p => !p.attended || state.restingFeeds.ContainsKey(p.pawn.thingIDNumber)).OrderBy(p => Clock(p.pawn))
+            .ThenByDescending(p => p.pawn.Downed && !p.pawn.InBed()).ThenByDescending(p => p.pawn.health.hediffSet.BleedRateTotal).ToList();
+        foreach ((Pawn patient, bool attended) in patients)
+        {
+            if (attended)
             {
-                lastCare[(patient.thingIDNumber, null)] = now;
-                PlaceMedicalSpot(map, BuildPlanner.Anchor(map), state, now, carers[0].thingIDNumber);
+                if (TryTransferRestingFeed(state, colonists, patient, taken, now)) sent++;
+                continue;
             }
-            foreach (Pawn carer in carers)
+            var carers = PawnPick.Ranked(colonists.Where(c => !taken.Contains(c) && Carer(c, patient)), WorkTypeDefOf.Doctor, patient.Position)
+                .Select(c => (carer: c, free: Free(c, Clock(patient), Clock))).Where(entry => entry.free != null).ToList();
+            if (carers.Count > 0 && patient.Downed && !patient.InBed() && state.cooldowns.Ready(CareMark(null), now, GenDate.TicksPerHour, patient.thingIDNumber)
+                && RestUtility.FindBedFor(patient, carers[0].carer, checkSocialProperness: false) == null)
             {
-                JobDef job = Treat(carer, patient, now);
+                state.cooldowns.Mark(CareMark(null), now, patient.thingIDNumber);
+                PlaceMedicalSpot(map, BuildPlanner.Anchor(map), state, now, carers[0].carer.thingIDNumber);
+            }
+            foreach ((Pawn carer, bool? interrupt) in carers)
+            {
+                JobDef job = Treat(state, carer, patient, now, interrupt == true);
                 if (job == null)
                 {
                     continue;
                 }
+                taken.Add(carer);
                 string phrase = job == JobDefOf.Rescue ? "Minds_DoRescue" : job == JobDefOf.FeedPatient ? "Minds_DoFeed" : "Minds_DoTend";
-                Narrative.Chronicle.Add(Narrative.Chronicle.Decision, carer, phrase.Translate(patient.LabelShort).Resolve().CapitalizeFirst() + ".",
-                    "Minds_ConcernPatient".Translate(patient.LabelShort).Resolve());
+                DecisionRecord.Write(carer, Concerns.Hospital, phrase.Translate(patient.LabelShort).Resolve(), Why(patient, Clock(patient)));
                 sent++;
                 break;
             }
         }
+        return sent + TendSelves(map, state, colonists, now);
+    }
+
+    private static (Pawn doctor, Job job) FindRestingFeed(List<Pawn> colonists, RestingFeed claim)
+    {
+        Pawn doctor = colonists.FirstOrDefault(p => p.thingIDNumber == claim.Doctor);
+        Job job = doctor?.jobs?.jobQueue.Select(q => q.job).FirstOrDefault(j => j.loadID == claim.Job && j.def == JobDefOf.FeedPatient && !j.playerForced);
+        return (doctor, job);
+    }
+
+    private static bool TryTransferRestingFeed(ColonyMindComponent state, List<Pawn> colonists, Pawn patient, HashSet<Pawn> taken, int now)
+    {
+        if (!state.restingFeeds.TryGetValue(patient.thingIDNumber, out RestingFeed claim) || !FeedPatientUtility.ShouldBeFed(patient)
+            || !FeedPatientUtility.IsHungry(patient)) return false;
+        (Pawn doctor, Job job) = FindRestingFeed(colonists, claim);
+        if (job == null || doctor.jobs.curDriver is not JobDriver_LayDown || PawnUtility.PlayerForcedJobNowOrSoon(doctor) || job.targetB.Pawn != patient
+            || Attended(state.map, patient, job) || job.targetA.Thing is not Thing { Spawned: true, IngestibleNow: true } food) return false;
+        if (!patient.IsForbidden(doctor) && !food.IsForbidden(doctor)
+            && doctor.CanReach(patient, PathEndMode.Touch, Danger.Deadly) && doctor.CanReach(food, PathEndMode.ClosestTouch, Danger.Deadly)) return false;
+
+        Pawn backup = PawnPick.Ranked(colonists.Where(p => p != doctor && !taken.Contains(p) && Carer(p, patient)
+            && !Treating(p) && !p.InBed() && !HealthAIUtility.ShouldSeekMedicalRest(p)
+            && (p.CurJob == null || p.CurJob.def.isIdle) && CanStartFeed(p, p.CurJob) && !p.jobs.jobQueue.AnyPlayerForced
+            && p.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation) && !patient.IsForbidden(p) && !food.IsForbidden(p)
+            && patient.WillEat(food, p) && food.IsSociallyProper(p)), WorkTypeDefOf.Doctor, patient.Position)
+            .FirstOrDefault(p => p.CanReach(patient, PathEndMode.Touch, Danger.Some) && p.CanReach(food, PathEndMode.ClosestTouch, Danger.Some));
+        if (backup == null) return false;
+
+        Job replacement = JobMaker.MakeJob(JobDefOf.FeedPatient, food, patient);
+        replacement.count = job.count;
+        int replacementId = replacement.loadID;
+        int oldJobId = job.loadID;
+        doctor.ClearReservationsForJob(job);
+        bool started = false;
+        try
+        {
+            TryFeed(backup, replacement, urgent: false, allowQueue: false);
+        }
+        finally
+        {
+            started = backup.CurJob == replacement && replacement.loadID == replacementId;
+            bool originalStillQueued = job.loadID == oldJobId && !job.playerForced && doctor.jobs.jobQueue.Contains(job);
+            if (started)
+            {
+                if (originalStillQueued) doctor.jobs.jobQueue.RemoveAll(doctor, queued => queued == job && queued.loadID == oldJobId);
+                state.restingFeeds.Remove(patient.thingIDNumber);
+                state.cooldowns.Mark(CareMark(JobDefOf.FeedPatient), now, patient.thingIDNumber);
+            }
+            else
+            {
+                if (replacement.loadID == replacementId)
+                {
+                    if (backup.jobs.jobQueue.Contains(replacement))
+                        backup.jobs.jobQueue.RemoveAll(backup, queued => queued == replacement && queued.loadID == replacementId);
+                    else backup.ClearReservationsForJob(replacement);
+                }
+                if (originalStillQueued && !job.TryMakePreToilReservations(doctor, errorOnFailed: false)) doctor.ClearReservationsForJob(job);
+            }
+        }
+        if (!started) return false;
+
+        taken.Add(backup);
+        DecisionRecord.Write(backup, Concerns.Hospital, "Minds_DoFeed".Translate(patient.LabelShort).Resolve(), Why(patient, TicksToDeath(patient)));
+        return true;
+    }
+
+    private static string Why(Pawn patient, long ticks)
+    {
+        return ticks < int.MaxValue
+            ? "Minds_ConcernPatientDying".Translate(patient.LabelShort, (ticks / (float)GenDate.TicksPerHour).ToString("0.#")).Resolve()
+            : "Minds_ConcernPatient".Translate(patient.LabelShort).Resolve();
+    }
+
+    private static bool? Free(Pawn carer, long ticks, System.Func<Pawn, long> clock)
+    {
+        if (!Treating(carer))
+        {
+            return false;
+        }
+        Pawn current = CareTarget(IsTreatJob(carer.CurJobDef) ? carer.CurJob : carer.jobs.jobQueue.FirstOrDefault(queued => IsTreatJob(queued.job.def))?.job);
+        return current != null && clock(current) > ticks * (double)PlannerWeights.Crisis.CareSwitchFactor ? true : null;
+    }
+
+    private static int TendSelves(Map map, ColonyMindComponent state, List<Pawn> colonists, int now)
+    {
+        int sent = 0;
+        foreach (Pawn doctor in colonists.Where(p => p.Spawned && !p.Downed && p.playerSettings != null && HealthAIUtility.ShouldBeTendedNowByPlayer(p)
+            && PawnPick.Fits(p, WorkTypeDefOf.Doctor) && !Attended(map, p) && !colonists.Any(c => Carer(c, p))))
+        {
+            bool enabled = !doctor.playerSettings.selfTend;
+            doctor.playerSettings.selfTend = true;
+            JobDef job = Treat(state, doctor, doctor, now, false);
+            if (job == null && !enabled)
+            {
+                continue;
+            }
+            string phrase = job == null ? "Minds_DoSelfTendAllow".Translate().Resolve() : "Minds_DoSelfTend".Translate().Resolve();
+            DecisionRecord.Write(doctor, Concerns.Hospital, phrase, Why(doctor, TicksToDeath(doctor)));
+            sent++;
+        }
         return sent;
+    }
+
+    internal static bool Living(Pawn pawn) => pawn != null && !pawn.Dead && !pawn.Destroyed && pawn.needs != null && pawn.health != null;
+
+    internal static long TicksToDeath(Pawn pawn)
+    {
+        if (!Living(pawn)) return long.MaxValue;
+        long ticks = HealthUtility.TicksUntilDeathDueToBloodLoss(pawn);
+        foreach (Hediff hediff in pawn.health.hediffSet.hediffs)
+        {
+            if (hediff.def.lethalSeverity <= 0f || hediff is not HediffWithComps with)
+            {
+                continue;
+            }
+            float perDay = with.comps.OfType<HediffComp_SeverityModifierBase>().Sum(comp => comp.SeverityChangePerDay());
+            if (perDay <= 0f)
+            {
+                continue;
+            }
+            float days = (hediff.def.lethalSeverity - hediff.Severity) / perDay;
+            ImmunityRecord record = with.TryGetComp<HediffComp_Immunizable>() == null ? null : pawn.health.immunity?.GetImmunityRecord(hediff.def);
+            float gain = record == null ? 0f : record.ImmunityChangePerTick(pawn, true, hediff) * GenDate.TicksPerDay;
+            if (gain > 0f && (1f - record.immunity) / gain < days)
+            {
+                continue;
+            }
+            ticks = System.Math.Min(ticks, (long)(days * GenDate.TicksPerDay));
+        }
+        return ticks;
     }
 
     private static bool Carer(Pawn carer, Pawn patient)
     {
-        return carer != patient && Authority.Able(carer) && !carer.Drafted && carer.Awake() && carer.workSettings?.EverWork == true
-            && !carer.WorkTypeIsDisabled(WorkTypeDefOf.Doctor) && carer.workSettings.GetPriority(WorkTypeDefOf.Doctor) > 0
+        return carer != patient && carer.Awake() && PawnPick.Fits(carer, WorkTypeDefOf.Doctor) && carer.workSettings.GetPriority(WorkTypeDefOf.Doctor) > 0
             && !PawnUtility.PlayerForcedJobNowOrSoon(carer) && !Minds.PostureSeam.Engaged(carer);
     }
 
-    private static bool Attended(Map map, Pawn patient)
+    internal static bool Attended(Map map, Pawn patient, Job except = null)
     {
-        return map.mapPawns.FreeColonistsSpawned.Any(c => c != patient && c.jobs != null && ((IsTreatJob(c.CurJobDef) && c.CurJob.targetA.Thing == patient)
-            || c.jobs.jobQueue.Any(queued => IsTreatJob(queued.job.def) && queued.job.targetA.Thing == patient)));
+        return map.mapPawns.FreeColonistsSpawned.Any(c => c != patient && c.jobs != null && (CareTarget(c.CurJob) == patient
+            || c.jobs.jobQueue.Any(queued => queued.job != except && CareTarget(queued.job) == patient)));
     }
+
+    private static Pawn CareTarget(Job job) => IsTreatJob(job?.def) ? (job.def == JobDefOf.FeedPatient ? job.targetB : job.targetA).Pawn : null;
 
     private static bool Treating(Pawn doctor)
     {
@@ -271,7 +490,7 @@ internal static class CrisisPlanner
             {
                 continue;
             }
-            if (BuildPlanner.Spawn(map, medicalSpot, cell, rot, MedicalSpotKind, state, now, pawnId) is Building_Bed bed)
+            if (BuildService.Spawn(state, medicalSpot, cell, rot, MedicalSpotKind, pawnId, now) is Building_Bed bed)
             {
                 bed.Medical = true;
                 return where;
@@ -391,7 +610,7 @@ internal static class CrisisPlanner
     internal static List<Pawn> Patients(List<Pawn> colonists)
     {
         float bleed = PlannerWeights.Crisis.BleedRate;
-        return colonists.Where(pawn => pawn.health != null && (pawn.health.hediffSet.BleedRateTotal > bleed || pawn.health.HasHediffsNeedingTend() || Incapacitated(pawn))).ToList();
+        return colonists.Where(pawn => Living(pawn) && (pawn.health.hediffSet.BleedRateTotal > bleed || pawn.health.HasHediffsNeedingTend() || Incapacitated(pawn))).ToList();
     }
 
     internal static bool Incapacitated(Pawn pawn)
@@ -399,10 +618,33 @@ internal static class CrisisPlanner
         return pawn.Spawned && !pawn.Dead && (pawn.Downed || FeedPatientUtility.ShouldBeFed(pawn));
     }
 
-    internal static List<Pawn> Unrested(List<Pawn> patients)
+    internal static List<Pawn> Unrested(List<Pawn> patients, List<Pawn> colonists)
     {
         WorkTypeDef rest = BedRest();
-        return rest == null ? new List<Pawn>() : patients.Where(pawn => !pawn.Downed && pawn.workSettings?.EverWork == true && !pawn.WorkTypeIsDisabled(rest) && pawn.workSettings.GetPriority(rest) != 1).ToList();
+        if (rest == null) return new List<Pawn>();
+        return patients.Concat(colonists.Where(pawn => pawn.Spawned && !pawn.Dead && pawn.health.hediffSet.HasImmunizableNotImmuneHediff()))
+            .Distinct().Where(pawn => Authority.Able(pawn) && !pawn.Drafted && !pawn.InBed()
+                && pawn.workSettings?.EverWork == true && !pawn.WorkTypeIsDisabled(rest) && pawn.workSettings.GetPriority(rest) != 1
+                && HealthAIUtility.ShouldEverReceiveMedicalCareFromPlayer(pawn) && HealthAIUtility.ShouldSeekMedicalRest(pawn)).ToList();
+    }
+
+    internal static bool ArrangeRest(Pawn pawn, PawnMind mind, MindTask task, int now)
+    {
+        WorkTypeDef rest = BedRest();
+        if (rest == null || !Authority.Able(pawn) || pawn.Drafted || pawn.workSettings?.EverWork != true || pawn.WorkTypeIsDisabled(rest)
+            || PawnUtility.PlayerForcedJobNowOrSoon(pawn) || Minds.PostureSeam.Engaged(pawn)
+            || !HealthAIUtility.ShouldEverReceiveMedicalCareFromPlayer(pawn) || !HealthAIUtility.ShouldSeekMedicalRest(pawn)
+            || RestUtility.FindBedFor(pawn, pawn, checkSocialProperness: false) == null) return false;
+
+        int before = pawn.workSettings.GetPriority(rest);
+        if (before == 1) return true;
+        if (!Priorities.Set(pawn, mind, rest, 1, now, adopt: false)) return false;
+
+        task.work = rest.defName;
+        task.set = 1;
+        task.restore = before;
+        Deliberation.Wake(pawn, now, urgent: true);
+        return true;
     }
 
     internal static List<Pawn> Wards(Map map)
@@ -415,30 +657,64 @@ internal static class CrisisPlanner
         return pawn.health.hediffSet.hediffs.Any(hediff => hediff.def.isInfection || hediff.def.lethalSeverity > 0f);
     }
 
-    internal static MedicalCareCategory Care(ColonyNeeds needs)
+    internal static MedicalCareCategory Care(Pawn pawn, ColonyNeeds needs)
     {
-        if (needs.Available(ThingDefOf.MedicineIndustrial) > 0)
+        CrisisWeights w = PlannerWeights.Crisis;
+        if (TicksToDeath(pawn) < w.CareCriticalHours * GenDate.TicksPerHour)
         {
-            return MedicalCareCategory.NormalOrWorse;
+            return MedicalCareCategory.Best;
         }
-        return needs.Available(ThingDefOf.MedicineHerbal) > 0 ? MedicalCareCategory.HerbalOrWorse : MedicalCareCategory.NoMeds;
+        if (needs.Available(ThingDefOf.MedicineHerbal) > 0)
+        {
+            return MedicalCareCategory.HerbalOrWorse;
+        }
+        return needs.Available(ThingDefOf.MedicineIndustrial) + needs.Available(ThingDefOf.MedicineUltratech) > w.CareReserve ? MedicalCareCategory.NormalOrWorse : MedicalCareCategory.NoMeds;
     }
 
-    internal static List<Pawn> CareBelow(ColonyNeeds needs, ColonyMindComponent state)
+    internal static List<(Pawn pawn, MedicalCareCategory care)> CareDue(ColonyNeeds needs, ColonyMindComponent state)
     {
-        MedicalCareCategory care = Care(needs);
-        return needs.Colonists.Where(pawn => pawn.playerSettings != null && pawn.playerSettings.medCare < care).ToList();
+        var due = new List<(Pawn, MedicalCareCategory)>();
+        if (CareOff)
+        {
+            return due;
+        }
+        MedicalCareCategory standard = Find.PlaySettings.defaultCareForColonist;
+        HashSet<Pawn> patients = Patients(needs.Colonists).ToHashSet();
+        foreach (Pawn pawn in needs.Colonists.Where(p => Living(p) && p.playerSettings != null))
+        {
+            MedicalCareCategory current = pawn.playerSettings.medCare;
+            bool ours = state.careSet.TryGetValue(pawn.thingIDNumber, out int set) && set == (int)current;
+            MedicalCareCategory care = patients.Contains(pawn) ? Care(pawn, needs) : standard;
+            if (care != current && (ours || current == standard && patients.Contains(pawn)))
+            {
+                due.Add((pawn, care));
+            }
+        }
+        return due;
     }
 
-    internal static int RaiseCare(ColonyNeeds needs, ColonyMindComponent state)
+    internal static List<string> SetCare(ColonyNeeds needs, ColonyMindComponent state)
     {
-        MedicalCareCategory care = Care(needs);
-        List<Pawn> below = CareBelow(needs, state);
-        foreach (Pawn pawn in below)
+        var changed = new List<string>();
+        MedicalCareCategory standard = Find.PlaySettings.defaultCareForColonist;
+        foreach ((Pawn pawn, MedicalCareCategory care) in CareDue(needs, state))
         {
             pawn.playerSettings.medCare = care;
+            if (care == standard)
+            {
+                state.careSet.Remove(pawn.thingIDNumber);
+            }
+            else
+            {
+                state.careSet[pawn.thingIDNumber] = (int)care;
+            }
+            changed.Add("Minds_CareTo".Translate(pawn.LabelShort, care.GetLabel()).Resolve());
         }
-        return below.Count;
+        foreach (int stale in state.careSet.Where(entry => needs.Colonists.FirstOrDefault(p => p.thingIDNumber == entry.Key)?.playerSettings?.medCare is not { } now || (int)now != entry.Value).Select(entry => entry.Key).ToList())
+        {
+            state.careSet.Remove(stale);
+        }
+        return changed;
     }
 
     internal static WorkTypeDef BedRest()
@@ -454,7 +730,7 @@ internal static class CrisisPlanner
 
     internal static (string bench, int healroot) Medicine(Map map, ColonyNeeds needs, Pawn doctor, ColonyMindComponent state, int now)
     {
-        if (now - state.lastMedicineTick < GenDate.TicksPerDay)
+        if (!state.cooldowns.Ready(Cooldowns.MedicineBill, now, GenDate.TicksPerDay))
         {
             return (null, 0);
         }
@@ -469,17 +745,17 @@ internal static class CrisisPlanner
             {
                 continue;
             }
-            RoomPlanner.Ensure(table, recipe, BillRepeatModeDefOf.TargetCount, System.Math.Max(1, needs.MedicineWanted), 0, true, false, Concerns.Hospital, doctor, state, out bool made);
+            BillService.Ensure(table, recipe, BillRepeatModeDefOf.TargetCount, System.Math.Max(1, needs.MedicineWanted), 0, true, false, Concerns.Hospital, doctor, state, out bool made);
             if (made)
             {
-                state.lastMedicineTick = now;
+                state.cooldowns.Mark(Cooldowns.MedicineBill, now);
                 return (building.def.label, 0);
             }
         }
         int plants = Healroot(map);
         if (plants > 0)
         {
-            state.lastMedicineTick = now;
+            state.cooldowns.Mark(Cooldowns.MedicineBill, now);
         }
         return (null, plants);
     }
@@ -541,7 +817,7 @@ internal static class CrisisPlanner
                 changed++;
             }
         }
-        state.lastRawFoodTick = now;
+        state.cooldowns.Mark(Cooldowns.RawFood, now);
         return changed;
     }
 
@@ -577,25 +853,13 @@ internal static class CrisisPlanner
         {
             return 0;
         }
-        var zone = new Zone_Stockpile(StorageSettingsPreset.DefaultStockpile, map.zoneManager);
-        map.zoneManager.RegisterZone(zone);
-        zone.settings.filter.SetDisallowAll();
-        foreach (ThingDef meal in MealDefs())
-        {
-            zone.settings.filter.SetAllow(meal, true);
-        }
-        zone.settings.Priority = StoragePriority.Important;
-        foreach (IntVec3 cell in free.OrderBy(cell => cell.DistanceToSquared(interior.CenterCell)).Take(PlannerWeights.Crisis.MealStockpileCells))
-        {
-            zone.AddCell(cell);
-        }
-        if (zone.CellCount == 0)
-        {
-            zone.Delete();
-            return 0;
-        }
-        state.Record(MealStockpileKind, null, null, free[0], Rot4.North, now, zone.ID, pawnId);
-        return zone.CellCount;
+        Zone_Stockpile zone = ZoneService.Stockpile(state, StorageSettingsPreset.DefaultStockpile,
+            free.OrderBy(cell => cell.DistanceToSquared(interior.CenterCell)).Take(PlannerWeights.Crisis.MealStockpileCells), settings =>
+            {
+                ZoneService.Allow(settings, MealDefs(), true);
+                settings.Priority = StoragePriority.Important;
+            }, MealStockpileKind, free[0], pawnId, now);
+        return zone?.CellCount ?? 0;
     }
 
     private static List<ThingDef> MealDefs()
@@ -605,15 +869,6 @@ internal static class CrisisPlanner
 
     internal static Pawn NearestHauler(List<Pawn> colonists, Building stove)
     {
-        return colonists
-            .Where(pawn => Authority.Able(pawn) && pawn.workSettings?.EverWork == true && pawn.needs?.rest != null && !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hauling))
-            .OrderBy(pawn => Idle(pawn) ? 0 : 1)
-            .ThenBy(pawn => stove == null ? 0 : pawn.Position.DistanceToSquared(stove.Position))
-            .FirstOrDefault();
-    }
-
-    private static bool Idle(Pawn pawn)
-    {
-        return pawn.CurJob == null || pawn.CurJobDef == JobDefOf.Wait || pawn.CurJobDef == JobDefOf.Wait_Wander || pawn.CurJobDef == JobDefOf.GotoWander;
+        return PawnPick.Best(colonists.Where(pawn => pawn.needs?.rest != null), WorkTypeDefOf.Hauling, stove?.Position);
     }
 }

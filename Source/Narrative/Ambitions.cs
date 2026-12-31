@@ -97,13 +97,13 @@ internal sealed class AmbitionConfig
     internal int HeldWithAspirations = 1;
     internal float AspirationWeight = 0.8f;
     internal readonly Dictionary<string, AmbitionFamily> Families = new();
-    internal readonly Dictionary<string, Dictionary<string, float>> TemperamentConcerns = new();
 }
 
 internal static class Ambitions
 {
     internal const string FileName = "ambition.json";
     internal const string Source = "ambition";
+    internal const string SuccessKind = "success";
     internal const string Mastery = "mastery";
     internal const string Comfort = "comfort";
     internal const string Bond = "bond";
@@ -175,12 +175,6 @@ internal static class Ambitions
                 family.MemoryKinds.AddRange(Strings(node["memory_kinds"]));
                 family.Skills.AddRange(Strings(node["skills"]));
                 parsed.Families[id] = family;
-            }
-            foreach ((string axis, JsonNode table) in personal["temperament_concerns"] as JsonObject ?? new JsonObject())
-            {
-                var weights = new Dictionary<string, float>();
-                Floats(table, weights);
-                parsed.TemperamentConcerns[axis] = weights;
             }
             config = parsed;
         }
@@ -315,7 +309,12 @@ internal static class Ambitions
                     break;
             }
         }
-        return found;
+        return found.Select(x =>
+        {
+            (float value, string axis) = Values.AmbitionPart(pawn, x.Item1);
+            bool moved = axis != null && value > 0f && value >= 0.5f * x.Item4;
+            return (x.Item1, x.Item2, x.Item3, x.Item4 + value, moved ? Values.Why : x.Item5);
+        }).ToList();
     }
 
     private static float W(AmbitionFamily family, string key) => family.Sources.TryGetValue(key, out float weight) ? weight : 0f;
@@ -686,7 +685,7 @@ internal static class Ambitions
         string why = ("Minds_AmbitionWhy_" + (ambition.why ?? "none")).Translate().Resolve();
         Chronicle.Add(Chronicle.Ambition, pawn, text, why);
         int importance = stage is "Fulfilled" or "Abandoned" ? Settings().Importance : stage == "Formed" ? 3 : 2;
-        NarrativeComponent.Remember(pawn, Source, ("Minds_AmbitionMemory" + stage).Translate(what).Resolve(), importance, null);
+        NarrativeComponent.Remember(pawn, stage == "Fulfilled" ? SuccessKind : Source, ("Minds_AmbitionMemory" + stage).Translate(what).Resolve(), importance, null);
         if (stage is "Fulfilled" or "Abandoned")
         {
             Speech.Speak(pawn, ("Minds_AmbitionSay" + stage).Translate(what).Resolve());
@@ -785,25 +784,6 @@ internal static class Ambitions
         }
         skillRoles[skillName] = roles;
         return roles;
-    }
-
-    internal static float ConcernBonus(Pawn pawn, string kind)
-    {
-        AmbitionConfig c = Config;
-        if (c == null || c.TemperamentConcerns.Count == 0 || !PostureContract.Loaded)
-        {
-            return 0f;
-        }
-        Dictionary<string, float> values = AxisValues(pawn);
-        float bonus = 0f;
-        foreach ((string axis, Dictionary<string, float> kinds) in c.TemperamentConcerns)
-        {
-            if (kinds.TryGetValue(kind, out float weight) && values.TryGetValue(axis, out float value))
-            {
-                bonus += value * weight;
-            }
-        }
-        return bonus;
     }
 
     internal static string Summary(PawnMind mind)

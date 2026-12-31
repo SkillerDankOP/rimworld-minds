@@ -256,7 +256,7 @@ internal static class Whims
         return (node as JsonArray)?.Select(n => (string)n).Where(s => !s.NullOrEmpty()).ToList() ?? new List<string>();
     }
 
-    private static void Resolve()
+    internal static void Resolve()
     {
         if (resolved)
         {
@@ -682,6 +682,8 @@ internal static class Whims
             case EffectBuildWish:
                 item = whim.targetDef;
                 return BuildWish(mind, whim, def, now);
+            case EffectLeave:
+                return InnerLife.Grieve(pawn, mind, whim, now);
             default:
                 return null;
         }
@@ -763,6 +765,10 @@ internal static class Whims
         {
             NarrativeComponent.Remember(target, MemoryKind, Fill(def.TargetMemory, pawn, targetLabel, item, null), def.Importance, pawn);
         }
+        if (target != null && def.Interaction != null && def.Effect == null)
+        {
+            InnerLife.Answered(pawn, target, now);
+        }
         var ran = new List<string> { Preferences.Whim(def.Kind) };
         if (joy != null && PreferenceJobs.OptionOf(job) == null)
         {
@@ -828,7 +834,7 @@ internal static class Whims
     {
         PawnMind mind = NarrativeComponent.Instance?.MindOf(pawn.thingIDNumber);
         int now = Find.TickManager.TicksGame;
-        if (mind == null || !mind.whims.Avoids(other.thingIDNumber, now))
+        if (mind == null || (!mind.whims.Avoids(other.thingIDNumber, now) && InnerLife.GoalOn(mind, InnerLife.Avoid, other.thingIDNumber, now) == null))
         {
             return false;
         }

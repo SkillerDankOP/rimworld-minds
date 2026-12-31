@@ -1,0 +1,34 @@
+{
+  "def": "utility posture baseline, read by UtilityPosturePolicy at contract load: each action listed under scores scores its bias plus weight times signal, then stickiness_logit and the softmax apply; an action with no entry, RESCUE and FOCUS today, scores suppressed so ladder rows stay comparable across contract versions; HIDE_TEND scores suppressed unless the pawn bleeds or its raw pain exceeds tend_pain while no enemy stands within 10 cells, since raiders tending in the field dragged episodes out",
+  "signals": {
+    "def": "from the posture observation: lost_health 1 - hp; pain is pain times (1 - pain_tolerance_relief * pain_tolerance); bleeding bleed; lameness 1 - moving; ranged is_ranged; melee 1 - ranged; cover own_cover; cover_ahead max(0, best_cover_near - own_cover); enemy_far nearest_enemy_dist; advantage allies_near_25 - enemies_near_25; outnumbered max(0, -advantage); allies_lost allies_lost_frac; under_fire under_fire; break_deficit max(0, -break_margin); loyal_allies_close loyalty times allies_near_10; bravery, aggression, self_preservation, recklessness and discipline the temperament axes"
+  },
+  "pain_tolerance_relief": 0.5,
+  "tend_pain": 0.4,
+  "suppressed": -20,
+  "resolve": {
+    "def": "rules above any posture policy, read by Resolve: a raider follows its leader's regroup or call-off, else keeps its posture hold_ticks unless damaged or suppressed within hurt_ticks, its nearest enemy falls or the order changes; it may flee only at or below flee_hp_at_or_below and fall back or hide only at or below stand_hp_above, and otherwise advances. A colonist able to fight with a raider next to it strikes back in melee at any health, armed or not, since a gun cannot fire at an adjacent foe. While a raider stands within danger_radius_cells it leaves the fight for care only with none next to it and once it would bleed out within fight_bleed_ticks_above. A tend the colony planner ordered gives way to the fight while a hostile that can attack stands within danger_radius_cells; one the player ordered stands. Above defend_hp_above and not sheltering: with a ranged weapon and a raider it can hit from where it stands, it holds and fires at the raider carrying a colonist first, then one on a kidnap job within cover_downed_cells of a downed colonist, then the one with the highest hit chance per health left, where the colony's shared target counts shared_aim_factor times; with nothing in reach and off its post it advances on the nearest raider within press_cells of a fighter within rally_cells, else walks to the nearest fighter within rally_cells that has a raider within danger_radius_cells, else advances only with join_allies armed colonists within join_cells, else holds; without a ranged weapon it charges a raider carrying a colonist within join_cells, a raider within guard_cells, one pinned (in melee with another colonist, stunned or carrying) or, off its post, one within press_cells of a fighter within rally_cells, else walks to that fighter, else holds. A free colonist able to fight comes under posture control when a fighter within rally_cells has a raider within danger_radius_cells. With more than rally_raiders_per_fighter_max raiders per fighter within rally_cells nobody is called, advances on or walks to a pressed fighter, and a wounded one with no raider next to it leaves for care as outside the fight. Only humanlike raiders call; wild animals never do",
+    "hold_ticks": 300,
+    "hurt_ticks": 120,
+    "flee_hp_at_or_below": 0.45,
+    "stand_hp_above": 0.7,
+    "defend_hp_above": 0.15,
+    "join_cells": 12,
+    "join_allies": 1,
+    "guard_cells": 4,
+    "cover_downed_cells": 8,
+    "rally_cells": 50,
+    "rally_raiders_per_fighter_max": 1,
+    "press_cells": 12,
+    "fight_bleed_ticks_above": 7500,
+    "shared_aim_factor": 1.5
+  },
+  "scores": {
+    "HOLD": {"bias": 0.5, "cover": 1.2, "ranged": 0.6, "melee": -0.6, "discipline": 0.5},
+    "ADVANCE": {"bias": 0, "aggression": 0.6, "bravery": 0.5, "advantage": 1.5, "cover_ahead": 1.0, "ranged": 0.3, "enemy_far": 0.5, "lost_health": -1.0, "under_fire": -0.4},
+    "CHARGE": {"bias": 0, "melee": 1.5, "ranged": -1.0, "aggression": 0.7, "recklessness": 0.6, "advantage": 0.5, "lost_health": -2.0, "enemy_far": -0.8},
+    "FALLBACK": {"bias": -0.5, "lost_health": 1.5, "pain": 1.0, "under_fire": 0.8, "outnumbered": 1.0, "self_preservation": 0.7, "bravery": -0.3},
+    "FLEE": {"bias": -2.0, "lost_health": 2.0, "bleeding": 3.0, "allies_lost": 1.5, "self_preservation": 1.0, "break_deficit": 2.0, "bravery": -0.8, "loyal_allies_close": -0.8, "discipline": -0.5},
+    "HIDE_TEND": {"bias": -1.0, "bleeding": 3.0, "pain": 1.0, "lameness": 1.5, "self_preservation": 0.3}
+  }
+}

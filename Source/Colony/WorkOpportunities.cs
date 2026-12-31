@@ -88,6 +88,9 @@ internal static class WorkOpportunities
         WorkPlanner.Tick(state, now);
         if (!ColonyMindComponent.Enabled) { state.Skip("work", "planner_disabled", now); return; }
         if (!state.map.IsPlayerHome) return;
+        Economy.Production.Tick(state, now);
+        Economy.Growth.Sample(state.map);
+        Economy.Growth.Tick(state, now);
         var candidates = new List<Pawn>();
         string blocked = null;
         foreach (Pawn pawn in ColonyNeeds.ColonistsOf(state.map))
@@ -178,9 +181,7 @@ internal static class WorkOpportunities
                 job.playerForced = false;
                 if (!accepted) { Release(state, pawn, mind, row, now, "native_job_rejected"); return; }
                 row.Phase = "working";
-                Chronicle.Add(Chronicle.Decision, pawn, "Minds_DoAvailableWork".Translate(def.workType.gerundLabel).Resolve(),
-                    "Minds_AvailableWorkReason".Translate().Resolve());
-                state.decisionsBy[pawn.thingIDNumber] = state.decisionsBy.GetValueOrDefault(pawn.thingIDNumber) + 1;
+                DecisionRecord.Write(pawn, Concerns.Idle, "Minds_DoAvailableWork".Translate(def.workType.gerundLabel).Resolve(), "Minds_AvailableWorkReason".Translate().Resolve());
                 Emit(state, row, now);
                 return;
             }
@@ -225,7 +226,7 @@ internal static class WorkOpportunities
         }
         if (worker.def.scanCells)
         {
-            List<IntVec3> cells = Window(scanner.PotentialWorkCellsGlobal(pawn) ?? Enumerable.Empty<IntVec3>(), row, worker.def.defName + "/cells", Limits.MaxCells).ToList();
+            List<IntVec3> cells = Window((scanner.PotentialWorkCellsGlobal(pawn) ?? Enumerable.Empty<IntVec3>()).ToList(), row, worker.def.defName + "/cells", Limits.MaxCells).ToList();
             foreach (IntVec3 cell in cells.Take(Limits.MaxCells).OrderBy(c => c.DistanceToSquared(pawn.Position)))
             {
                 if (!cell.InBounds(pawn.Map) || cell.IsForbidden(pawn) || !pawn.CanReach(cell, scanner.PathEndMode, scanner.MaxPathDanger(pawn))) continue;

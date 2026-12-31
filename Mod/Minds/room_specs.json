@@ -66,6 +66,15 @@
       "residents_per_bed": 1,
       "split_residents": 0
     },
+    "RecRoom": {
+      "def": "A recreation room is where people unwind together: average space, dull impressiveness, neutral beauty, slightly dirty floors",
+      "space": "average-sized",
+      "impressiveness": "dull",
+      "beauty": "neutral",
+      "cleanliness": "slightly dirty",
+      "residents_per_bed": 1,
+      "split_residents": 0
+    },
     "Storeroom": {
       "def": "A storeroom is judged on room to stack and nothing else: average space, the bottom beauty and impressiveness stages, dirty floors allowed",
       "space": "average-sized",

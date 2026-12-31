@@ -17,12 +17,12 @@
     "labels": {"improved": "succeeded", "unchanged": "failed", "worsened": "failed", "interrupted": "cancelled", "blocked": "blocked", "failed": "failed"},
     "bindings": {
       "bed": {"horizon_ticks": 7500, "work": [], "inputs": [{"input":"own_bed","sign":1,"unit":1}]},
-      "shelter": {"horizon_ticks": 60000, "work": ["Construction"], "inputs": [{"input":"beds_needed","sign":-1,"unit":1},{"input":"sheltered","sign":1,"unit":1}]},
+      "shelter": {"horizon_ticks": 60000, "work": ["Construction"], "inputs": [{"input":"beds_needed","sign":-1,"unit":1},{"input":"sheltered","sign":1,"unit":1},{"input":"cold_unsheltered","sign":-1,"unit":1}]},
       "stockpile": {"horizon_ticks": 15000, "work": ["Hauling"], "inputs": [{"input":"forbidden_food","sign":-1,"unit":10},{"input":"forbidden_near","sign":-1,"unit":1},{"input":"corpses_near","sign":-1,"unit":1},{"input":"corpse_dump","sign":1,"unit":1}]},
-      "food": {"horizon_ticks": 60000, "work": ["Growing", "Hunting", "PlantCutting", "Cooking"], "inputs": [{"input":"food_short_days","sign":-1,"unit":1},{"input":"food_stock_days","sign":1,"unit":0.5,"drift_per_day":-1}]},
+      "food": {"horizon_ticks": 60000, "work": ["Growing", "Hunting", "Fishing", "PlantCutting", "Cooking"], "inputs": [{"input":"food_short_days","sign":-1,"unit":1},{"input":"food_stock_days","sign":1,"unit":0.5,"drift_per_day":-1}]},
       "hunt": {"horizon_ticks": 30000, "work": ["Hunting"], "inputs": [{"input":"nutrition_days","sign":1,"unit":0.5,"drift_per_day":-1},{"input":"unarmed","sign":-1,"unit":1}]},
       "wood": {"horizon_ticks": 30000, "work": ["PlantCutting"], "inputs": [{"input":"wood","sign":1,"unit":25},{"input":"wood_pending","sign":1,"unit":25}]},
-      "meals": {"horizon_ticks": 30000, "work": ["Cooking"], "inputs": [{"input":"meals","sign":1,"unit":2},{"input":"cook_bill","sign":1,"unit":1},{"input":"meals_empty_hours","sign":-1,"unit":6},{"input":"hungry_long","sign":-1,"unit":1}]},
+      "meals": {"horizon_ticks": 30000, "work": ["Cooking"], "inputs": [{"input":"meal_days","sign":1,"unit":0.5,"drift_per_day":-1},{"input":"cook_bill","sign":1,"unit":1},{"input":"meals_empty_hours","sign":-1,"unit":6},{"input":"hungry_long","sign":-1,"unit":1}]},
       "kitchen": {"horizon_ticks": 60000, "work": ["Construction"], "inputs": [{"input":"kitchen_room","sign":1,"unit":1},{"input":"can_cook","sign":1,"unit":1}]},
       "fuel": {"horizon_ticks": 7500, "work": ["Hauling"], "inputs": [{"input":"stove_fuel","sign":1,"unit":0.2}]},
       "workshop": {"horizon_ticks": 60000, "work": ["Construction", "Tailoring"], "inputs": [{"input":"bench_unbuilt","sign":-1,"unit":1},{"input":"warm_shortfall","sign":-1,"unit":1},{"input":"apparel_shortfall","sign":-1,"unit":1}]},
@@ -48,7 +48,13 @@
       "ritual": {"horizon_ticks": 30000, "work": [], "inputs": [{"input":"average_mood","sign":1,"unit":0.05},{"input":"ritual_gain","sign":-1,"unit":0.25}]},
       "stone": {"horizon_ticks": 30000, "work": ["Mining", "Crafting"], "inputs": [{"input":"stone","sign":1,"unit":25}]},
       "recruit": {"horizon_ticks": 60000, "work": ["Warden"], "inputs": [{"input":"capturable","sign":-1,"unit":1},{"input":"recruit_open","sign":-1,"unit":1},{"input":"prisoner_spot","sign":1,"unit":1},{"input":"colonists","sign":1,"unit":1}]},
-      "protect": {"horizon_ticks": 30000, "work": ["Hauling", "Construction"], "inputs": [{"input":"shelter_loss","sign":-1,"unit":1}]}
+      "protect": {"horizon_ticks": 30000, "work": ["Hauling", "Construction"], "inputs": [{"input":"shelter_loss","sign":-1,"unit":1}]},
+      "fire": {"horizon_ticks": 2500, "work": ["Firefighter"], "inputs": [{"input":"fires","sign":-1,"unit":1},{"input":"fire_short","sign":-1,"unit":1}]},
+      "sleep": {"horizon_ticks": 30000, "work": [], "inputs": [{"input":"sleep_gain","sign":-1,"unit":1}]},
+      "relief": {"horizon_ticks": 15000, "work": [], "inputs": [{"input":"break_gap","sign":1,"unit":0.05},{"input":"joy","sign":1,"unit":0.1}]},
+      "arms": {"horizon_ticks": 15000, "work": [], "inputs": [{"input":"arms_gain","sign":-1,"unit":1}]},
+      "pain": {"horizon_ticks": 15000, "work": [], "inputs": [{"input":"pain_gain","sign":-1,"unit":1}]},
+      "withdrawal": {"horizon_ticks": 15000, "work": [], "inputs": [{"input":"break_gap","sign":1,"unit":0.05}]}
     }
   },
   "metrics": ["food", "rest", "mood", "health", "cold_gap", "heat_gap", "insulation", "insulation_heat", "rest_effectiveness", "temperature", "comfortable_min", "comfortable_max", "mood_break", "food_stock", "food_consumption", "food_shortfall", "food_horizon", "food_supply_expected", "food_loss", "readiness", "colony_capacity", "threat", "threat_outlook", "combat_dps", "combat_hp", "climate_exposure", "climate_cold", "climate_heat", "climate_lead", "climate_expected"],

@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WaylithMinds.Gym" />
     <InternalsVisibleTo Include="WaylithMinds.Tests" />
   </ItemGroup>
 

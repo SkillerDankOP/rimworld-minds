@@ -170,6 +170,13 @@ internal static class PosturePolicies
         return bar;
     }
 
+    internal static bool[] Bar(bool[] bar, int action)
+    {
+        var merged = bar == null ? new bool[PostureContract.ActionCount] : (bool[])bar.Clone();
+        merged[action] = true;
+        return Array.IndexOf(merged, false) >= 0 ? merged : bar;
+    }
+
     internal static int Decide(float[] obs, Pawn pawn, bool[] bar)
     {
         barred = bar;

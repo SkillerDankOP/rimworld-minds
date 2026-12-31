@@ -1,0 +1,44 @@
+{
+  "format": "minds-economy-v1",
+  "production": {
+    "reconcile_hours": 2,
+    "remove_after_hours": 48,
+    "spare_below": 0.5,
+    "work_hour_cost": 10,
+    "scarce_stock": 40,
+    "scarce_factor": 3,
+    "armour_margin": 0.05
+  },
+  "labour": {
+    "refresh_hours": 1,
+    "top_items": 3,
+    "boost_per_cost": 0.5,
+    "boost_max": 1.5,
+    "craft_cap": 0.3,
+    "small_craft_need": 2,
+    "hungry_days": 1.5,
+    "food_floor_days": 0.25,
+    "shelter": 2,
+    "shelter_floor_days": 0.5,
+    "food": 1.5,
+    "rot_per_silver": 0.02,
+    "haul_per_item": 0.02,
+    "haul_cap": 50,
+    "build": 0.6,
+    "build_late_hours": 24,
+    "repair_per_building": 0.1,
+    "repair_cap": 10,
+    "patient": 1,
+    "craft_per_item": 0.15,
+    "comfort": 0.15,
+    "growth": 1,
+    "max_things": 200
+  },
+  "growth": {
+    "check_hours": 4,
+    "slack_floor": 0.03,
+    "slack_hours": 24,
+    "food_days": 3,
+    "food_calm": 0.25
+  }
+}

@@ -17,6 +17,9 @@ internal static class IntentApplier
     internal const int GoalDays = 5;
     internal const int StemLength = 4;
     internal const int MinWordLength = 3;
+    internal const string SourceModel = "model";
+    internal const string NotProposed = "not proposed";
+    internal const string OriginWish = "wish";
 
     private static readonly HashSet<string> StopWords = new()
     {
@@ -47,7 +50,7 @@ internal static class IntentApplier
         }
         PawnMind mind = component.MindOf(pawn, true);
         int now = Find.TickManager.TicksGame;
-        string source = request.Prompt == null ? "injected" : "model";
+        string source = request.Prompt == null ? "injected" : SourceModel;
         List<MindMemory> reflected = mind.memories.Where(m => m.seq > mind.reflectedSeq && m.seq <= request.MaxSeq).ToList();
         mind.reflectionTick = now;
         mind.reflectionText = parsed.Text;
@@ -65,13 +68,24 @@ internal static class IntentApplier
         }
         ApplyRelationships(pawn, mind, parsed, outcome, now);
         ApplyTemperament(mind, parsed, outcome);
-        ApplyGoals(pawn, mind, parsed, outcome, now, reflected);
-        ApplyWish(pawn, mind, parsed, reflected);
+        ApplyGoals(pawn, mind, parsed, outcome, now, reflected, source);
+        ApplyWish(pawn, mind, parsed, reflected, source);
         outcome.Wish = mind.wish;
         ApplyWhim(pawn, mind, parsed, outcome, now, source);
         ApplyBeliefs(pawn, mind, parsed, outcome, now, reflected, source);
         outcome.Ok = true;
         return outcome;
+    }
+
+    internal static bool Proposed(PawnMind mind, string what, string kind, string target, int targetId)
+    {
+        return mind.proposals.Any(p => p.what == what && p.kind == kind && (targetId >= 0 ? p.targetId == targetId
+            : p.targetId < 0 && (target.NullOrEmpty() ? p.target.NullOrEmpty() : string.Equals(p.target, target, StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private static List<Pawn> Nearby(Pawn pawn)
+    {
+        return KnownPawns(pawn).Where(p => !p.Dead && p.MapHeld != null && p.MapHeld == pawn.MapHeld).ToList();
     }
 
     internal static void Reject(Pawn pawn, ReflectionOutcome outcome, string field, string reason, string detail)
@@ -132,7 +146,7 @@ internal static class IntentApplier
         }
         else if (def.Target == Whims.TargetPawn && raw.Length > 0)
         {
-            Pawn other = Resolve(KnownPawns(pawn).Where(p => !p.Dead && p.MapHeld != null && p.MapHeld == pawn.MapHeld).ToList(), raw);
+            Pawn other = Resolve(Nearby(pawn), raw);
             target = other?.thingIDNumber ?? -1;
             targetName = other?.LabelShort;
             rejected = other == null && def.NeedsTarget ? "unknown pawn" : null;
@@ -153,6 +167,10 @@ internal static class IntentApplier
         if (rejected == null && def.NeedsTarget && target < 0 && targetDef == null)
         {
             rejected = "no target";
+        }
+        if (rejected == null && source == SourceModel && !Proposed(mind, MindProposal.Whim, def.Kind, target >= 0 ? null : targetDef, target))
+        {
+            rejected = NotProposed;
         }
         if (rejected != null)
         {
@@ -223,7 +241,7 @@ internal static class IntentApplier
         mind.bias = bias.ToList();
     }
 
-    private static void ApplyGoals(Pawn pawn, PawnMind mind, ParsedReflection parsed, ReflectionOutcome outcome, int now, List<MindMemory> reflected)
+    private static void ApplyGoals(Pawn pawn, PawnMind mind, ParsedReflection parsed, ReflectionOutcome outcome, int now, List<MindMemory> reflected, string source)
     {
         mind.goals.RemoveAll(goal => !goal.Active(now));
         int expires = now + GoalDays * GenDate.TicksPerDay;
@@ -235,14 +253,31 @@ internal static class IntentApplier
                 "build" => BuildTarget(rawTarget),
                 _ => rawTarget,
             };
+            Pawn person = null;
+            if (kind is InnerLife.Social or InnerLife.Avoid)
+            {
+                person = Resolve(Nearby(pawn), rawTarget);
+                if (person == null)
+                {
+                    Reject(pawn, outcome, "goal", "unknown pawn", $"{kind} {rawTarget}");
+                    continue;
+                }
+                target = person.LabelShort;
+            }
+            if (source == SourceModel && !Proposed(mind, MindProposal.Goal, kind, person == null ? target : null, person?.thingIDNumber ?? -1))
+            {
+                Reject(pawn, outcome, "goal", NotProposed, $"{kind} {rawTarget}");
+                continue;
+            }
             MindGoal goal = mind.goals.FirstOrDefault(g => g.kind == kind && string.Equals(g.target, target, StringComparison.OrdinalIgnoreCase));
             string shown = weight.ToString("0.00", CultureInfo.InvariantCulture);
             bool changed = goal == null || goal.weight.ToString("0.00", CultureInfo.InvariantCulture) != shown;
             if (goal == null)
             {
-                goal = new MindGoal { kind = kind, target = target };
+                goal = new MindGoal { kind = kind, target = target, origin = source };
                 mind.goals.Add(goal);
             }
+            goal.targetId = person?.thingIDNumber ?? -1;
             goal.source ??= SourceMemory(reflected, GoalWords(kind, target, rawTarget));
             goal.weight = weight;
             goal.expires = expires;
@@ -254,7 +289,7 @@ internal static class IntentApplier
         }
     }
 
-    private static void ApplyWish(Pawn pawn, PawnMind mind, ParsedReflection parsed, List<MindMemory> reflected)
+    private static void ApplyWish(Pawn pawn, PawnMind mind, ParsedReflection parsed, List<MindMemory> reflected, string source)
     {
         string wish = parsed.Wish.NullOrEmpty() ? null : parsed.Wish;
         bool changed = wish != mind.wish;
@@ -266,7 +301,43 @@ internal static class IntentApplier
         if (changed && wish != null)
         {
             Chronicle.Add(Chronicle.Wish, pawn, wish, mind.wishSource);
+            WishGoal(pawn, mind, wish, source);
         }
+    }
+
+    private static void WishGoal(Pawn pawn, PawnMind mind, string wish, string source)
+    {
+        InnerConfig c = InnerLife.Config;
+        if (c == null)
+        {
+            return;
+        }
+        string build = BuildTarget(wish);
+        string work = WorkTarget(wish);
+        string[] tokens = wish.ToLowerInvariant().Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+        var phrases = new HashSet<string>(tokens.Concat(tokens.Zip(tokens.Skip(1), (a, b) => a + " " + b)));
+        List<Pawn> named = Nearby(pawn).Where(p => Names(p).Any(phrases.Contains)).ToList();
+        Pawn person = named.Count == 1 ? named[0] : null;
+        MindProposal proposal = BuildPlanner.WishTargets.Contains(build) ? new MindProposal { kind = InnerLife.Build, target = build }
+            : DefDatabase<WorkTypeDef>.GetNamedSilentFail(work) is WorkTypeDef def && def.visible ? new MindProposal { kind = InnerLife.Work, target = def.defName }
+            : person != null ? new MindProposal { kind = InnerLife.Social, target = person.LabelShort, targetId = person.thingIDNumber }
+            : null;
+        int now = Find.TickManager.TicksGame;
+        string held = proposal == null ? "wish_text"
+            : mind.goals.Any(g => g.kind == proposal.kind && g.target == proposal.target) ? "wish_goal_held"
+            : mind.goals.Count(g => g.Active(now) && InnerLife.Capped(g)) >= c.Held ? "wish_goal_capped"
+            : source == SourceModel && !Proposed(mind, MindProposal.Goal, proposal.kind, proposal.targetId >= 0 ? null : proposal.target, proposal.targetId) ? "wish_goal_not_proposed"
+            : null;
+        if (held != null)
+        {
+            NarrativeComponent.Count(held);
+            return;
+        }
+        proposal.what = MindProposal.Goal;
+        proposal.score = c.WishWeight;
+        proposal.reason = "Minds_InnerWish".Translate(wish).Resolve();
+        InnerLife.Adopt(pawn, mind, proposal, GoalDays * GenDate.TicksPerDay, now, OriginWish);
+        NarrativeComponent.Count("wish_goal:" + proposal.kind);
     }
 
     private static string GoalWords(string kind, string target, string rawTarget)
@@ -335,9 +406,11 @@ internal static class IntentApplier
         return BuildPlanner.WishTargets.FirstOrDefault(t => words.Contains(t) || words.Contains(t + "s")) ?? target;
     }
 
+    private static readonly char[] Separators = { ' ', ',', '.', '-', '_', '/', '!', '?', ':', ';', '"', '\'', '(', ')', '\n' };
+
     private static HashSet<string> Words(string text)
     {
-        return new HashSet<string>(text.ToLowerInvariant().Split(new[] { ' ', ',', '.', '-', '_', '/', '!', '?', ':', ';', '"', '\'', '(', ')', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+        return new HashSet<string>(text.ToLowerInvariant().Split(Separators, StringSplitOptions.RemoveEmptyEntries));
     }
 
     private static List<Pawn> KnownPawns(Pawn pawn)

@@ -69,6 +69,29 @@ public class ITab_PawnMind : ITab
         }
         y = Section("Minds_TabTemperament".Translate(), y, width);
         y = Axes(pawn, mind, y, width);
+        y = Section("Minds_TabValues".Translate(), y, width);
+        y = ValueLines(pawn, mind, y, width);
+        y = Section("Minds_TabCustoms".Translate(), y, width);
+        y = Customs.Teaching.Lines(pawn).Aggregate(Line("Minds_TabCustomsLegend".Translate(), y, width), (at, held) => Caused(held.text, held.source, at, width));
+        var (handoffs, moreHandoffs) = Customs.Teaching.PastHandoffs(pawn);
+        if (handoffs.Count > 0)
+        {
+            y = Section("Minds_TabCustomHistory".Translate(), y, width);
+            foreach (var (text, note) in handoffs)
+            {
+                y = Line(text, y, width);
+                if (note != null)
+                {
+                    GUI.color = SourceColor;
+                    y = Line(note, y, width);
+                    GUI.color = Color.white;
+                }
+            }
+            if (moreHandoffs > 0)
+            {
+                y = Line("Minds_TabCustomHistoryMore".Translate(moreHandoffs), y, width);
+            }
+        }
         string voice = Voice.Describe(pawn, mind);
         if (!voice.NullOrEmpty())
         {
@@ -270,6 +293,54 @@ public class ITab_PawnMind : ITab
             }
             Widgets.Label(new Rect(width - AxisValueWidth + 6f, y, AxisValueWidth - 6f, RowHeight), value);
             y += RowHeight;
+        }
+        return y;
+    }
+
+    private static float ValueLines(Pawn pawn, PawnMind mind, float y, float width)
+    {
+        ValuesConfig config = Values.Config;
+        float[] total = config == null ? null : Values.Of(pawn, mind);
+        if (total == null)
+        {
+            return Line("Minds_TabNone".Translate(), y, width);
+        }
+        GUI.color = SourceColor;
+        y = Line("Minds_TabValuesLegend".Translate(), y, width);
+        GUI.color = Color.white;
+        MindValues values = mind.values;
+        for (int a = 0; a < config.Axes.Length; a++)
+        {
+            string axis = config.Axes[a];
+            y = Line("Minds_TabValueLine".Translate(Values.Label(axis).CapitalizeFirst(), Values.Signed(total[a]), Values.Signed(values.culture[a]), Values.Signed(values.upbringing[a]),
+                Values.Signed(values.experience[a])).Resolve(), y, width);
+            IEnumerable<string> causes = values.notes.Where(n => n.axis == axis).OrderByDescending(n => Math.Abs(n.delta)).Take(3).Select(n => $"{n.label} {Values.Signed(n.delta)}")
+                .Concat(Enumerable.Reverse(mind.shifts).Where(s => s.what == MindShift.Value && s.axis == axis).Take(2).Select(s => $"\"{s.memory}\" {Values.Signed(s.delta)}"));
+            string because = string.Join("; ", causes);
+            if (because.Length > 0)
+            {
+                GUI.color = SourceColor;
+                y = Line("Minds_TabBecause".Translate(because), y, width);
+                GUI.color = Color.white;
+            }
+        }
+        MindGrievance grievance = mind.grievance;
+        if (grievance != null)
+        {
+            int left = Math.Max(0, grievance.deadline - Find.TickManager.TicksGame);
+            y = Line("Minds_TabGrievance".Translate(grievance.state, grievance.cause, left.ToStringTicksToPeriod(), grievance.answeredBy.Count == 0 ? "-" : string.Join(", ", grievance.answeredBy)).Resolve(), y, width);
+        }
+        if (mind.captive?.reason != null)
+        {
+            y = Line("Minds_TabCaptive".Translate(mind.captive.stance, mind.captive.reason).Resolve(), y, width);
+        }
+        if (mind.regard.Count > 0)
+        {
+            y = Line("Minds_TabRegard".Translate(Society.Regard.Text(mind)).Resolve(), y, width);
+        }
+        foreach (MindShift shift in Enumerable.Reverse(mind.shifts).Where(s => s.what == MindShift.Temperament).Take(3))
+        {
+            y = Line("Minds_TabTemperamentShift".Translate(shift.axis.Replace('_', ' '), Values.Signed(shift.delta), shift.memory).Resolve(), y, width);
         }
         return y;
     }

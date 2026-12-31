@@ -27,7 +27,6 @@ public sealed class BuildWeights
     public float FertilityScore;
     public float DistancePenalty;
     public float TreePenalty;
-    public int WishWallLength;
     public int StoneBatch;
     public float StoneWoodFloor;
     public int WishRoomInterior;
@@ -44,6 +43,9 @@ public sealed class BuildWeights
     public float ClimateValueScale;
     public int ClimateOptions;
     public int ClimateActions;
+    public float ClimateRetryHours;
+    public float ClimateWearHours;
+    public int ClimateMaxDevices;
     public float MinWorkToBuild;
     public int RoomsBuildingAtOnce;
     public float StaleRoomDays;
@@ -62,6 +64,7 @@ public sealed class WorkWeights
     public float TieTolerance;
     public Dictionary<string, Dictionary<string, float>> TraitWork;
     public Dictionary<string, float> ResearchNeeds;
+    public float ResearchSwitchCost;
 }
 
 public sealed class ScheduleWeights
@@ -70,6 +73,12 @@ public sealed class ScheduleWeights
     public int SleepStart;
     public int NightOwlSleepStart;
     public float SiestaMarginCelsius;
+    public float BedMoveMood;
+    public float ReliefBreakMargin;
+    public float ReliefJoyLevel;
+    public int ReliefBreakHours;
+    public int ReliefJoyHours;
+    public float ReliefDays;
 }
 
 public sealed class SupplyWeights
@@ -92,6 +101,9 @@ public sealed class SupplyWeights
     public float FrostHarvestLeadDays;
     public float RiskCost;
     public float PreceptCost;
+    public float LogMoodDays;
+    public float SowBacklogDays;
+    public float SlaughterValueScale;
 }
 
 public sealed class CrisisWeights
@@ -118,6 +130,22 @@ public sealed class CrisisWeights
     public float ReadinessHpPerPoint;
     public float ReadinessPriorPoints;
     public float ReadinessCeiling;
+    public float FireNearCells;
+    public float FireClusterCells;
+    public int FireBeatTicks;
+    public int FireHorizonTicks;
+    public int FireAlarmTicks;
+    public float FireFleeCells;
+    public int FireSettleTicks;
+    public float FireRainRate;
+    public int FireQueue;
+    public float FireStaffFactor;
+    public float CareCriticalHours;
+    public float CareSwitchFactor;
+    public int CareReserve;
+    public float WeaponAdequacy;
+    public float PainAddictionMax;
+    public float DoseHours;
 }
 
 public sealed class ThreatWeights
@@ -162,7 +190,6 @@ public sealed class ConcernWeights
     public float NeedBonus;
     public float TaskBonus;
     public Dictionary<string, float> Thresholds;
-    public Dictionary<string, Dictionary<string, float>> Traits;
     public Dictionary<string, float> Progress;
 }
 
@@ -188,6 +215,8 @@ public sealed class DeliberationWeights
     public int ViewWeatherTicks;
     public float BackoffHours;
     public float BackoffMaxDays;
+    public int BackoffDoublings;
+    public float BackoffResetUnits;
     public int AttemptsPerDeliberation;
     public float TaskHours;
     public float AskCooldownHours;
@@ -350,11 +379,6 @@ internal static class PlannerWeights
         if (extra != null)
         {
             throw new InvalidDataException($"{path}: concern.thresholds.{extra} is not a concern");
-        }
-        string named = weights.Traits.Values.SelectMany(table => table.Keys).FirstOrDefault(kind => !Concerns.Kinds.Contains(kind));
-        if (named != null)
-        {
-            throw new InvalidDataException($"{path}: concern.traits names {named}, which is not a concern");
         }
     }
 

@@ -7,11 +7,12 @@ using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.AI;
+using WaylithMinds.Colony.Tactics;
 using WaylithMinds.Minds;
 
 namespace WaylithMinds.Colony;
 
-internal sealed class KnownThreat
+internal sealed class KnownThreat : IExposable
 {
     internal Pawn Pawn;
     internal string Kind;
@@ -28,6 +29,22 @@ internal sealed class KnownThreat
     internal int Assessed = -1;
     internal IntVec3 Home = IntVec3.Invalid;
     internal int ClosestTick = -1;
+
+    public void ExposeData()
+    {
+        Scribe_References.Look(ref Pawn, "pawn");
+        Scribe_Values.Look(ref Kind, "kind");
+        Scribe_Values.Look(ref Group, "group");
+        Scribe_Values.Look(ref Source, "source");
+        Scribe_Values.Look(ref Known, "known");
+        Scribe_Values.Look(ref Seen, "seen", -1);
+        Scribe_Values.Look(ref Cell, "cell");
+        Scribe_Values.Look(ref CellTick, "cellTick");
+        Scribe_Values.Look(ref Attack, "attack");
+        Scribe_References.Look(ref Prey, "prey");
+        Scribe_Values.Look(ref Home, "home", IntVec3.Invalid);
+        Scribe_Values.Look(ref ClosestTick, "closestTick", -1);
+    }
 }
 
 internal sealed class Sleeper
@@ -38,16 +55,27 @@ internal sealed class Sleeper
     internal Fighter Fighter;
 }
 
-internal sealed class ThreatAssignment
+internal sealed class ThreatAssignment : IExposable
 {
     internal Pawn Pawn;
     internal string Role;
     internal IntVec3 Cell;
     internal Thing Weapon;
     internal Thing Armour;
+    internal IntVec3 FallbackCell = IntVec3.Invalid;
+
+    public void ExposeData()
+    {
+        Scribe_References.Look(ref Pawn, "pawn");
+        Scribe_Values.Look(ref Role, "role");
+        Scribe_Values.Look(ref Cell, "cell");
+        Scribe_References.Look(ref Weapon, "weapon");
+        Scribe_References.Look(ref Armour, "armour");
+        Scribe_Values.Look(ref FallbackCell, "fallbackCell", IntVec3.Invalid);
+    }
 }
 
-internal sealed class ThreatPlan
+internal sealed class ThreatPlan : IExposable
 {
     internal string Group;
     internal string Kind;
@@ -63,12 +91,69 @@ internal sealed class ThreatPlan
     internal IntVec3 Lead = IntVec3.Invalid;
     internal List<(IntVec3 cell, float cover, IntVec3 kill)> Cells;
     internal string Where;
-    internal Room Room;
+    internal IntVec3 RoomCell = IntVec3.Invalid;
     internal Pawn Target;
     internal string Why;
+    internal string Gate;
+    internal int Entry = -1;
+    internal List<IntVec3> Fallback = new();
     internal readonly Dictionary<int, ThreatAssignment> Pawns = new();
     internal bool Acts => Option != ThreatResponse.Ignore;
     internal int Count(string role) => Pawns.Values.Count(a => a.Role == role);
+    internal Room Room(Map map) => RoomCell.IsValid ? RoomCell.GetRoom(map) : null;
+
+    public void ExposeData()
+    {
+        Scribe_Values.Look(ref Group, "group");
+        Scribe_Values.Look(ref Kind, "kind");
+        Scribe_Values.Look(ref Option, "option", ThreatResponse.Ignore);
+        Scribe_Values.Look(ref Tick, "tick");
+        Scribe_Values.Look(ref Threats, "threats");
+        Scribe_Values.Look(ref Label, "label");
+        Scribe_Values.Look(ref Eta, "eta");
+        Scribe_Values.Look(ref LossIgnore, "lossIgnore");
+        Scribe_Values.Look(ref LossPlan, "lossPlan");
+        Scribe_Values.Look(ref Odds, "odds");
+        Scribe_Values.Look(ref Attack, "attack");
+        Scribe_Values.Look(ref Lead, "lead", IntVec3.Invalid);
+        Scribe_Values.Look(ref Where, "where");
+        Scribe_Values.Look(ref RoomCell, "roomCell", IntVec3.Invalid);
+        Scribe_References.Look(ref Target, "target");
+        Scribe_Values.Look(ref Why, "why");
+        Scribe_Values.Look(ref Gate, "gate");
+        Scribe_Values.Look(ref Entry, "entry", -1);
+        Scribe_Collections.Look(ref Fallback, "fallback", LookMode.Value);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            Fallback ??= new List<IntVec3>();
+        }
+        List<IntVec3> cells = Cells?.Select(c => c.cell).ToList();
+        List<float> covers = Cells?.Select(c => c.cover).ToList();
+        List<IntVec3> kills = Cells?.Select(c => c.kill).ToList();
+        Scribe_Collections.Look(ref cells, "cells", LookMode.Value);
+        Scribe_Collections.Look(ref covers, "covers", LookMode.Value);
+        Scribe_Collections.Look(ref kills, "kills", LookMode.Value);
+        List<ThreatAssignment> pawns = Pawns.Values.ToList();
+        Scribe_Collections.Look(ref pawns, "pawns", LookMode.Deep);
+        if (Scribe.mode == LoadSaveMode.LoadingVars)
+        {
+            Cells = cells?.Select((c, i) => (c, covers[i], kills[i])).ToList();
+            loaded = pawns;
+        }
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            foreach (ThreatAssignment a in loaded ?? new List<ThreatAssignment>())
+            {
+                if (a.Pawn != null)
+                {
+                    Pawns[a.Pawn.thingIDNumber] = a;
+                }
+            }
+            loaded = null;
+        }
+    }
+
+    private List<ThreatAssignment> loaded;
 }
 
 internal sealed class ThreatRecord
@@ -111,6 +196,7 @@ public class ThreatResponseComponent : MapComponent
     internal readonly Dictionary<string, ThreatRecord> Open = new();
     internal readonly List<Dictionary<string, object>> Closed = new();
     internal readonly Dictionary<int, (Pawn pawn, Job job)> Issued = new();
+    internal readonly Dictionary<int, (int tick, int count)> IssuedInTick = new();
     internal readonly HashSet<Building_Door> Doors = new();
     internal ThreatPlan Plan;
     internal int Dropped;
@@ -128,6 +214,48 @@ public class ThreatResponseComponent : MapComponent
     public ThreatResponseComponent(Map map) : base(map)
     {
     }
+
+    public override void ExposeData()
+    {
+        List<KnownThreat> known = Known.Values.ToList();
+        Scribe_Collections.Look(ref known, "known", LookMode.Deep);
+        Scribe_Deep.Look(ref Plan, "plan");
+        List<(Pawn pawn, Job job)> running = Issued.Values.Where(i => i.pawn.CurJob == i.job).ToList();
+        List<Pawn> issuedPawns = running.Select(i => i.pawn).ToList();
+        List<Job> issuedJobs = running.Select(i => i.job).ToList();
+        Scribe_Collections.Look(ref issuedPawns, "issuedPawns", LookMode.Reference);
+        Scribe_Collections.Look(ref issuedJobs, "issuedJobs", LookMode.Reference);
+        List<Building_Door> doors = Doors.ToList();
+        Scribe_Collections.Look(ref doors, "doors", LookMode.Reference);
+        if (Scribe.mode == LoadSaveMode.LoadingVars)
+        {
+            loadedKnown = known;
+        }
+        if (Scribe.mode == LoadSaveMode.ResolvingCrossRefs)
+        {
+            Issued.Clear();
+            for (int i = 0; i < (issuedPawns?.Count ?? 0); i++)
+            {
+                if (issuedPawns[i] != null && issuedJobs[i] != null)
+                {
+                    Issued[issuedPawns[i].thingIDNumber] = (issuedPawns[i], issuedJobs[i]);
+                }
+            }
+            Doors.Clear();
+            Doors.UnionWith(doors?.Where(d => d != null) ?? Enumerable.Empty<Building_Door>());
+        }
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            Known.Clear();
+            foreach (KnownThreat t in (loadedKnown ?? new List<KnownThreat>()).Where(t => t.Pawn != null))
+            {
+                Known[t.Pawn.thingIDNumber] = t;
+            }
+            loadedKnown = null;
+        }
+    }
+
+    private List<KnownThreat> loadedKnown;
 
     public override void MapComponentTick()
     {
@@ -154,8 +282,6 @@ internal static class ThreatResponse
     internal const string Shelter = "shelter";
     internal const string Hunt = "hunt";
     internal const string Avoid = "avoid";
-    internal const string StrikeOption = "strike";
-    internal static readonly bool Striking = Environment.GetEnvironmentVariable("MINDS_THREAT_STRIKE") == "1";
     internal const string AvoidLabel = "Minds avoid";
     internal const string Fight = "fight";
 
@@ -308,6 +434,11 @@ internal static class ThreatResponse
             if (!seen)
             {
                 continue;
+            }
+            if (t.Seen < 0 || now - t.Seen > PlannerWeights.Threat.IntervalTicks || t.ClosestTick < 0
+                || !pawn.Position.InHorDistOf(t.Home, PlannerWeights.Threat.RoamCells))
+            {
+                (t.Home, t.ClosestTick) = (pawn.Position, now);
             }
             t.Seen = now;
             t.Cell = pawn.Position;
@@ -470,10 +601,6 @@ internal static class ThreatResponse
             t.Cells = float.IsFinite(path) ? path : t.Cell.DistanceTo(anchor);
             float speed = Math.Max(0.1f, t.Pawn.GetStatValue(StatDefOf.MoveSpeed));
             t.Eta = Math.Max(0f, (t.Cells - radius) / speed - (now - t.CellTick) / (float)GenTicks.TicksPerRealSecond);
-            if (t.ClosestTick < 0 || !t.Cell.InHorDistOf(t.Home, PlannerWeights.Threat.RoamCells))
-            {
-                (t.Home, t.ClosestTick) = (t.Cell, now);
-            }
             if (s.Open.TryGetValue(t.Group, out ThreatRecord record) && record.EtaAtKnown < 0f)
             {
                 record.EtaAtKnown = t.Eta;
@@ -612,7 +739,8 @@ internal static class ThreatResponse
         return path;
     }
 
-    private static bool Stationary(KnownThreat t, int now) => t.Kind == Raider && t.ClosestTick >= 0 && now - t.ClosestTick >= PlannerWeights.Threat.StationaryTicks;
+    private static bool Stationary(KnownThreat t, int now) => t.Kind == Raider && t.Seen == now
+        && t.ClosestTick >= 0 && now - t.ClosestTick >= PlannerWeights.Threat.StationaryTicks;
 
     private static void Sleep(ThreatResponseComponent s, int now)
     {
@@ -800,18 +928,36 @@ internal static class ThreatResponse
             plan.Why = "risk_low";
             return plan;
         }
+        if (threats.All(t => now - t.CellTick >= w.StationaryTicks + w.HoldHours * GenDate.TicksPerHour))
+        {
+            plan.Why = "contact_lost";
+            return plan;
+        }
         if (threats.All(t => Stationary(t, now)))
         {
-            return Strike(s, plan, threats, previous, vanilla, others, foe, anchor, now);
+            return StationaryPlan(s, plan, threats, previous, vanilla, others, foe, now);
         }
         List<Slot> candidates = colonists.Where(p => Capable(p) && Free(p)).Select(p => new Slot { Pawn = p, Fighter = Readiness.Of(p, foe.Range) })
             .OrderByDescending(x => Math.Sqrt(x.Fighter.Best * x.Fighter.Hp)).ThenBy(x => x.Pawn.thingIDNumber).ToList();
         Arm(map, candidates, foe, plan.Eta);
         candidates = candidates.OrderByDescending(x => Math.Sqrt(x.Fighter.Best * x.Fighter.Hp)).ThenBy(x => x.Pawn.thingIDNumber).ToList();
         float reach = candidates.Count == 0 ? ShootTuning.MeleeRange : candidates.Select(x => x.Fighter.Reach).OrderBy(r => r).ElementAt(candidates.Count / 2);
-        plan.Cells = previous?.Cells != null && previous.Lead.IsValid && previous.Lead.InHorDistOf(lead.Cell, w.ReplanCells) ? previous.Cells
-            : Positions(s, approach, anchor, Math.Max(reach, w.PositionSpreadCells));
-        plan.Lead = plan.Cells == previous?.Cells ? previous.Lead : lead.Cell;
+        float sight = Math.Max(reach, w.PositionSpreadCells);
+        DefencePlan line = ColonyMindComponent.For(map)?.settlement.plan?.line;
+        bool courtyard = line != null && line.doneTick >= 0 && line.gates.Count == 1 && !line.entrySpace.IsEmpty
+            && candidates.Count >= 2 && candidates.Count <= line.posts.Count && line.leaks == 0
+            && !threats.Any(t => t.Seen >= 0 && line.ring.Contains(t.Cell));
+        bool kept = previous?.Cells != null && previous.Lead.IsValid && previous.Lead.InHorDistOf(lead.Cell, w.ReplanCells)
+            && (previous.Entry == Courtyard) == courtyard;
+        if (kept && courtyard)
+        {
+            kept = previous.Cells.Count >= candidates.Count && previous.Cells.All(p =>
+                line.posts.Any(post => post.cell == p.cell && post.watch == p.kill && Available(map, post, candidates)));
+        }
+        plan.Cells = kept ? previous.Cells : (courtyard ? MeetingPlaces(map, line, plan, candidates) : null)
+            ?? Prepared(s, plan, lead.Cell, sight) ?? Positions(s, approach, anchor, sight);
+        plan.Entry = kept ? previous.Entry : plan.Entry;
+        plan.Lead = kept ? previous.Lead : lead.Cell;
         if (plan.Cells.Count == 0)
         {
             plan.Why = "no_position";
@@ -869,20 +1015,131 @@ internal static class ThreatResponse
             plan.Pawns[pawn.thingIDNumber] = new ThreatAssignment { Pawn = pawn, Role = Shelter, Cell = cell };
         }
         (IntVec3 cell, float cover, IntVec3 kill) best = side.Count > 0 ? plan.Cells.First(c => c.cell == side[0].Cell) : plan.Cells[0];
-        plan.Room = best.cell.GetRoom(map);
-        bool inside = side.Count > 0 && plan.Room != null && !plan.Room.PsychologicallyOutdoors && plan.Room.ProperRoom;
+        Room room = best.cell.GetRoom(map);
+        bool inside = side.Count > 0 && room != null && !room.PsychologicallyOutdoors && room.ProperRoom;
         if (!inside)
         {
-            plan.Room = null;
+            room = null;
         }
+        plan.RoomCell = inside ? best.cell : IntVec3.Invalid;
         plan.Option = side.Count == 0 ? Shelter : inside ? Hold : Muster;
-        plan.Where = side.Count == 0 ? "Minds_ThreatShelterAll".Translate(sheltered).Resolve() : Where(map, anchor, best.cell, best.kill, plan.Room);
+        plan.Where = side.Count == 0 ? "Minds_ThreatShelterAll".Translate(sheltered).Resolve() : Where(map, anchor, best.cell, best.kill, room);
+        if (plan.Option == Muster)
+        {
+            MusterGate(s, plan, side, previous, lead.Cell, claimed, rooms);
+        }
+        if (plan.Option != Shelter)
+        {
+            FallbackLine(s, plan, previous, sight);
+        }
         return plan;
     }
 
-    private static ThreatPlan Strike(ThreatResponseComponent s, ThreatPlan plan, List<KnownThreat> threats, ThreatPlan previous, List<Slot> vanilla, List<bool> others, Foe foe, IntVec3 anchor, int now)
+    private const int Courtyard = -2;
+
+    private static bool Available(Map map, LinePost post, List<Slot> candidates) =>
+        post.cell.Standable(map) && !post.cell.ContainsStaticFire(map) && DefenceLine.CoverStands(map, post.cover)
+        && GenSight.LineOfSight(post.cell, post.watch, map, skipFirstCell: true)
+        && candidates.All(x => !post.cell.IsForbidden(x.Pawn) && x.Pawn.CanReach(post.cell, PathEndMode.OnCell, Danger.Deadly));
+
+    private static List<(IntVec3 cell, float cover, IntVec3 kill)> MeetingPlaces(Map map, DefencePlan line, ThreatPlan plan, List<Slot> candidates)
     {
-        Map map = s.map;
+        var places = new List<(IntVec3 cell, float cover, IntVec3 kill)>();
+        foreach (LinePost post in line.posts)
+        {
+            if (!Available(map, post, candidates))
+            {
+                continue;
+            }
+            places.Add((post.cell, CoverUtility.CalculateOverallBlockChance(post.cell, post.watch, map), post.watch));
+        }
+        if (places.Count < candidates.Count)
+        {
+            return null;
+        }
+        plan.Entry = Courtyard;
+        return places;
+    }
+
+    private static List<(IntVec3 cell, float cover, IntVec3 kill)> Prepared(ThreatResponseComponent s, ThreatPlan plan, IntVec3 lead, float sight)
+    {
+        TacticalField field = TacticalField.For(s.map);
+        if (field?.Ready != true || field.Approach?.Done != true)
+        {
+            return null;
+        }
+        ThreatWeights w = PlannerWeights.Threat;
+        plan.Entry = PreparedPositions.EntryOf(field, s.map, lead);
+        List<Post> posts = field.Posts.For(field, s.map, plan.Entry, sight, w.PositionRadiusCells, w.PositionSpreadCells, DefenceContract.Get);
+        return posts.Count == 0 ? null : posts.Select(p => (p.Cell, p.Cover, p.Kill)).ToList();
+    }
+
+    private static void MusterGate(ThreatResponseComponent s, ThreatPlan plan, List<Slot> side, ThreatPlan previous, IntVec3 lead, HashSet<IntVec3> claimed, List<Room> rooms)
+    {
+        DefenceContract c = DefenceContract.Get;
+        int late = side.Count(x => x.Late > c.MusterLateSeconds);
+        bool decided = previous?.Acts == true && previous.Group == plan.Group;
+        bool gated = decided ? previous.Gate != null : late > side.Count * c.MusterLateShare;
+        string verdict = gated ? "hold inside" : "muster";
+        if (gated)
+        {
+            var inside = new List<(ThreatAssignment a, IntVec3 cell)>();
+            foreach (Slot slot in side)
+            {
+                IntVec3 cell = ShelterCell(s.map, slot.Pawn, lead, claimed, rooms);
+                if (!cell.IsValid)
+                {
+                    break;
+                }
+                claimed.Add(cell);
+                inside.Add((plan.Pawns[slot.Pawn.thingIDNumber], cell));
+            }
+            if (inside.Count < side.Count)
+            {
+                verdict = "muster, no room for the side";
+            }
+            else
+            {
+                foreach ((ThreatAssignment a, IntVec3 cell) in inside)
+                {
+                    a.Cell = cell;
+                }
+                plan.Option = Hold;
+                plan.RoomCell = inside[0].cell;
+                plan.Gate = decided ? previous.Gate : string.Format(CultureInfo.InvariantCulture, "late {0} of {1}", late, side.Count);
+                plan.Where = "Minds_ThreatGateHold".Translate(late, side.Count).Resolve();
+            }
+        }
+        if (previous?.Group != plan.Group || previous.Gate != plan.Gate)
+        {
+            PostureSeam.GymNote($"muster gate: {verdict}, {late} of {side.Count} fighters late by more than {c.MusterLateSeconds:0} s at eta {plan.Eta:0} s, group {plan.Group}");
+        }
+    }
+
+    private static void FallbackLine(ThreatResponseComponent s, ThreatPlan plan, ThreatPlan previous, float sight)
+    {
+        List<ThreatAssignment> fighters = plan.Pawns.Values.Where(a => a.Role == Fight && a.Cell.IsValid).OrderBy(a => a.Pawn.thingIDNumber).ToList();
+        if (fighters.Count == 0)
+        {
+            return;
+        }
+        List<IntVec3> line = fighters.Select(a => a.Cell).ToList();
+        plan.Fallback = previous?.Group == plan.Group && previous.Cells == plan.Cells && previous.Gate == plan.Gate && previous.Fallback.Count > 0 ? previous.Fallback
+            : PreparedPositions.FallbackLine(s.map, line, CombatState.For(s.map).CasualtyPoint(), fighters.Count, sight, DefenceContract.Get.FallbackSearchCells);
+        var taken = new HashSet<IntVec3>();
+        foreach (ThreatAssignment a in fighters)
+        {
+            IntVec3 cell = plan.Fallback.Where(f => !taken.Contains(f)).OrderBy(f => f.DistanceToSquared(a.Cell)).ThenBy(f => f.x).ThenBy(f => f.z).FirstOrDefault(IntVec3.Invalid);
+            a.FallbackCell = cell;
+            if (cell.IsValid)
+            {
+                taken.Add(cell);
+            }
+        }
+    }
+
+    private static ThreatPlan StationaryPlan(ThreatResponseComponent s, ThreatPlan plan, List<KnownThreat> threats, ThreatPlan previous, List<Slot> vanilla, List<bool> others, Foe foe, int now)
+    {
         ThreatWeights w = PlannerWeights.Threat;
         s.Open.TryGetValue(plan.Group, out ThreatRecord record);
         if (record != null && record.FirstCount < 0)
@@ -895,44 +1152,6 @@ internal static class ThreatResponse
         var later = new Foe(foe.Dps * scale, foe.Hp * scale, foe.Range);
         plan.LossIgnore = plan.LossPlan = previous?.Acts == true ? previous.LossIgnore : Expected(vanilla, others, later, out plan.Odds);
         plan.Why = string.Format(CultureInfo.InvariantCulture, "stationary, growth {0:0.00} a day, x{1:0.00} in {2} days", growth, scale, w.ForecastDays);
-        if (!Striking || plan.LossIgnore < w.IgnoreLoss)
-        {
-            return plan;
-        }
-        List<Pawn> colonists = Colonists(map);
-        float reachTime = w.HoldHours * GenDate.TicksPerHour / (float)GenTicks.TicksPerRealSecond;
-        List<Slot> candidates = colonists.Where(p => Capable(p) && Free(p)).Select(p => new Slot { Pawn = p, Fighter = Readiness.Of(p, foe.Range) }).ToList();
-        Arm(map, candidates, foe, reachTime);
-        candidates = candidates.OrderByDescending(x => Math.Sqrt(x.Fighter.Best * x.Fighter.Hp)).ThenBy(x => x.Pawn.thingIDNumber).ToList();
-        List<IntVec3> approach = Approach(s, threats[0].Cell, anchor);
-        float reach = candidates.Count == 0 ? ShootTuning.MeleeRange : candidates.Select(x => x.Fighter.Reach).OrderBy(r => r).ElementAt(candidates.Count / 2);
-        IntVec3 rally = approach[Math.Min(approach.Count - 1, Math.Max(0, (int)reach - 2))];
-        List<IntVec3> cells = GenRadial.RadialCellsAround(rally, w.PositionSpreadCells, true).Where(c => c.InBounds(map) && c.Standable(map)).Take(candidates.Count).ToList();
-        List<Slot> side = null;
-        float loss = float.PositiveInfinity, odds = 0f;
-        for (int k = 1; k <= Math.Min(candidates.Count, cells.Count); k++)
-        {
-            List<Slot> trial = candidates.Take(k).Select((x, i) => new Slot { Pawn = x.Pawn, Fighter = x.Fighter, Weapon = x.Weapon, Cell = cells[i] }).ToList();
-            float e = Expected(trial, colonists.Where(p => trial.All(x => x.Pawn != p)).Select(_ => false).ToList(), foe, out float o) + w.LossPerPawnHour * w.HoldHours * k;
-            if (e < loss - 1e-4f)
-            {
-                (side, loss, odds) = (trial, e, o);
-            }
-        }
-        float floor = previous?.Acts == true ? -w.MinValue : w.MinValue;
-        plan.Why += string.Format(CultureInfo.InvariantCulture, "; strike {0} at odds {1:0.00} loses {2:0.00} against {3:0.00} later", side?.Count ?? 0, odds, loss, plan.LossIgnore);
-        if (side == null || plan.LossIgnore - loss < floor)
-        {
-            return plan;
-        }
-        plan.LossPlan = loss;
-        plan.Odds = odds;
-        plan.Option = StrikeOption;
-        foreach (Slot slot in side)
-        {
-            plan.Pawns[slot.Pawn.thingIDNumber] = new ThreatAssignment { Pawn = slot.Pawn, Role = Fight, Cell = slot.Cell, Weapon = slot.Weapon };
-        }
-        plan.Where = "Minds_ThreatStrike".Translate(plan.Label, Direction(anchor, threats[0].Cell)).Resolve();
         return plan;
     }
 
@@ -1238,6 +1457,11 @@ internal static class ThreatResponse
         record.Planned = now;
         record.Option = plan.Option;
         record.Reason = Reason(plan);
+        if (plan.Kind == Raider && plan.Option != Shelter)
+        {
+            PostureSeam.GymNote($"posts assigned: {plan.Count(Fight)} fighters, {plan.Option}, entry {plan.Entry}, {(plan.Entry == Courtyard ? "courtyard" : plan.Entry >= 0 ? "prepared" : "searched")} posts {plan.Cells.Count}, "
+                + $"fallback line {plan.Fallback.Count}, gate {plan.Gate ?? "open"}, group {plan.Group}");
+        }
         if (!Acting)
         {
             return;
@@ -1273,8 +1497,8 @@ internal static class ThreatResponse
                     continue;
                 }
                 Job job = Next(a, pawn);
-                pawn.jobs.StartJob(job, JobCondition.InterruptForced, tag: JobTag.Misc);
                 Issue(s, plan, pawn, job, now);
+                pawn.jobs.StartJob(job, JobCondition.InterruptForced, tag: JobTag.Misc);
             }
         }
         Release(s, keep);
@@ -1290,6 +1514,8 @@ internal static class ThreatResponse
             record.FirstAction = plan.Pawns[pawn.thingIDNumber].Role + ":" + job.def.defName;
         }
     }
+
+    internal static bool Responding(Pawn pawn) => Acting && pawn?.Map != null && For(pawn.Map) is { } s && Ours(s, pawn);
 
     private static bool Ours(ThreatResponseComponent s, Pawn pawn) => s.Issued.TryGetValue(pawn.thingIDNumber, out (Pawn pawn, Job job) issued) && pawn.CurJob == issued.job;
 
@@ -1351,8 +1577,20 @@ internal static class ThreatResponse
         {
             return null;
         }
+        int now = Find.TickManager.TicksGame;
+        int issued = s.IssuedInTick.TryGetValue(pawn.thingIDNumber, out (int tick, int count) seen) && seen.tick == now ? seen.count : 0;
+        if (issued >= 3)
+        {
+            return null;
+        }
+        if (issued >= 1)
+        {
+            a.Weapon = null;
+            a.Armour = null;
+        }
+        s.IssuedInTick[pawn.thingIDNumber] = (now, issued + 1);
         Job job = Next(a, pawn);
-        Issue(s, plan, pawn, job, Find.TickManager.TicksGame);
+        Issue(s, plan, pawn, job, now);
         return job;
     }
 
@@ -1375,9 +1613,9 @@ internal static class ThreatResponse
     private static void Doors(ThreatResponseComponent s, ThreatPlan plan)
     {
         var wanted = new HashSet<Building_Door>();
-        if (Acting && plan?.Option == Hold && plan.Room != null)
+        if (Acting && plan?.Option == Hold && plan.Room(s.map) is { } room)
         {
-            foreach (Building_Door door in plan.Room.ContainedAndAdjacentThings.OfType<Building_Door>().Where(d => d.Faction == Faction.OfPlayer && (d.HoldOpen || s.Doors.Contains(d))))
+            foreach (Building_Door door in room.ContainedAndAdjacentThings.OfType<Building_Door>().Where(d => d.Faction == Faction.OfPlayer && (d.HoldOpen || s.Doors.Contains(d))))
             {
                 wanted.Add(door);
             }
@@ -1397,6 +1635,9 @@ internal static class ThreatResponse
     }
 
     internal static bool Holds(Pawn pawn) => Acting && pawn?.Map != null && For(pawn.Map)?.Plan is { Acts: true } plan && plan.Pawns.ContainsKey(pawn.thingIDNumber);
+
+    internal static ThreatAssignment PostOf(Pawn pawn) => Acting && pawn?.Map != null && For(pawn.Map)?.Plan is { Acts: true } plan
+        && plan.Pawns.TryGetValue(pawn.thingIDNumber, out ThreatAssignment a) && a.Role == Fight && a.Cell.IsValid ? a : null;
 
     internal static float Risk(Map map)
     {
@@ -1479,7 +1720,8 @@ internal static class ThreatResponse
                 ["loss_ignore"] = Math.Round(plan.LossIgnore, 4), ["loss_plan"] = Math.Round(plan.LossPlan, 4), ["odds"] = Math.Round(plan.Odds, 3),
                 ["pawns"] = plan.Pawns.Values.Select(a => new Dictionary<string, object>
                 {
-                    ["id"] = a.Pawn.thingIDNumber, ["role"] = a.Role, ["cell"] = new[] { a.Cell.x, a.Cell.z }, ["weapon"] = a.Weapon?.def.defName, ["armour"] = a.Armour?.def.defName,
+                    ["id"] = a.Pawn.thingIDNumber, ["role"] = a.Role, ["arrived"] = a.Pawn.Spawned && a.Cell.IsValid && a.Pawn.Position == a.Cell,
+                    ["position"] = new[] { a.Pawn.Position.x, a.Pawn.Position.z }, ["cell"] = new[] { a.Cell.x, a.Cell.z }, ["weapon"] = a.Weapon?.def.defName, ["armour"] = a.Armour?.def.defName,
                 }).ToList(),
             },
             ["records"] = s.Closed.ToList(),
@@ -1487,6 +1729,11 @@ internal static class ThreatResponse
             {
                 ["id"] = x.Thing.thingIDNumber, ["def"] = x.Thing.def.defName, ["cell"] = new[] { x.Thing.Position.x, x.Thing.Position.z }, ["radius"] = x.Radius, ["known"] = x.Known,
             }).ToList(),
+            ["doors"] = map.listerBuildings.AllBuildingsColonistOfClass<Building_Door>().Select(d => new Dictionary<string, object>
+            {
+                ["id"] = d.thingIDNumber, ["hold_open"] = d.HoldOpen, ["held"] = s.Doors.Contains(d),
+            }).ToList(),
+            ["issued"] = s.Issued.Values.Where(i => Ours(s, i.pawn)).Select(i => i.pawn.thingIDNumber).ToList(),
             ["zone_cells"] = s.ZoneCells,
             ["outlook"] = Math.Round(s.Outlook, 4),
             ["open"] = s.Open.Count,

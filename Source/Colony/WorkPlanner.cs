@@ -173,11 +173,23 @@ internal static class WorkPlanner
     private const string Standby = "standby";
     private const string Covered = "covered";
     private const string Emergency = "emergency";
+    private const string Hand = "labour";
     private static List<(TraitDef trait, int degree, WorkTypeDef work, float delta)> traitWeights;
     private static readonly Dictionary<int, WorkAllocationPass> passes = new();
     private static readonly Dictionary<int, Dictionary<(int pawn, string work), int>> done = new();
     private static readonly Dictionary<int, int> due = new();
     private static readonly Dictionary<int, int> restingSeen = new();
+
+    static WorkPlanner()
+    {
+        GameReset.Register(() =>
+        {
+            passes.Clear();
+            done.Clear();
+            due.Clear();
+            restingSeen.Clear();
+        });
+    }
     private static readonly AccessTools.FieldRef<Pawn_WorkSettings, DefMap<WorkTypeDef, int>> PriorityMap =
         AccessTools.FieldRefAccess<Pawn_WorkSettings, DefMap<WorkTypeDef, int>>("priorities");
     private static readonly AccessTools.FieldRef<Pawn_WorkSettings, bool> GiversDirty = AccessTools.FieldRefAccess<Pawn_WorkSettings, bool>("workGiversDirty");
@@ -201,12 +213,8 @@ internal static class WorkPlanner
         if (seen && before == resting && now < due.GetValueOrDefault(map.uniqueID)) return;
         restingSeen[map.uniqueID] = resting;
         string trigger = !seen ? "first" : before != resting ? "capability_changed" : "interval";
-        if (ColonyMindComponent.SliceWork)
-        {
-            state.allocationRun = Start(state, colonists, now, trigger);
-            if (state.allocationRun != null) state.allocationRun.Deadline = state.AllocationDeadline(now);
-        }
-        else Allocate(state, colonists, now, trigger);
+        state.allocationRun = Start(state, colonists, now, trigger);
+        if (state.allocationRun != null) state.allocationRun.Deadline = state.AllocationDeadline(now);
     }
 
     internal static int Assess(Pawn pawn, ColonyMindComponent state, int now)
@@ -274,6 +282,7 @@ internal static class WorkPlanner
         internal int Budget, FitNext, CountNext, Deadline;
         internal List<(WorkTypeDef work, WorkGiverDef def)> Items;
         internal List<Pawn> Suppliers;
+        internal Economy.LabourPlan Labour;
         internal int Remaining => Pawns.Count - FitNext + Items.Count - CountNext;
     }
 
@@ -285,6 +294,7 @@ internal static class WorkPlanner
         internal Dictionary<Pawn, Dictionary<WorkTypeDef, (int priority, string source)>> Desired;
         internal Dictionary<(Pawn, WorkTypeDef), (float value, int load)> Value;
         internal Dictionary<Pawn, int> Load;
+        internal Dictionary<WorkTypeDef, Pawn> Hands = new();
     }
 
     internal static readonly SliceBudget AllocationBudget = new();
@@ -375,10 +385,11 @@ internal static class WorkPlanner
         ConcernInputs inputs = ConcernEvaluator.ColonyInputs(state.View(now).Inputs);
         bool crisis = CrisisPlanner.Crisis(map) != null;
         List<WorkTypeDef> works = DefDatabase<WorkTypeDef>.AllDefsListForReading.Where(w => w.VisibleNow() && !w.workGiversByPriority.NullOrEmpty()).ToList();
-        Dictionary<WorkTypeDef, float> demand = works.ToDictionary(w => w, w => Demand(w, inputs));
+        Economy.LabourPlan labour = Economy.Labour.Plan(state, now, Hauling(map), Economy.Growth.Slack(state, now));
+        Dictionary<WorkTypeDef, float> demand = works.ToDictionary(w => w, w => Demand(w, inputs, labour) + (w == WorkTypeDefOf.Hauling ? StoresHaul.HaulDemand(map) : 0f));
         var run = new AllocationRun
         {
-            State = state, Colonists = colonists, Tick = now, Trigger = trigger, Minds = minds, Pawns = pawns, Crisis = crisis, Works = works, Demand = demand,
+            State = state, Colonists = colonists, Tick = now, Trigger = trigger, Minds = minds, Pawns = pawns, Crisis = crisis, Works = works, Demand = demand, Labour = labour,
             Resting = pawns.Where(HealthAIUtility.ShouldSeekMedicalRest).ToHashSet(), Last = passes.GetValueOrDefault(map.uniqueID), Budget = Limits.AllocationChecks,
             Ordered = works.OrderByDescending(w => demand[w]).ThenByDescending(w => w.naturalPriority).ToList(), Items = new(),
         };
@@ -396,6 +407,7 @@ internal static class WorkPlanner
         if (run.FitNext < run.Pawns.Count)
         {
             Pawn pawn = run.Pawns[run.FitNext++];
+            if (!Workable(pawn)) return true;
             foreach (WorkTypeDef work in run.Works.Where(w => !pawn.WorkTypeIsDisabled(w))) run.Fit[(pawn, work)] = Fit(pawn, work, run.Crisis);
             return true;
         }
@@ -413,7 +425,7 @@ internal static class WorkPlanner
         {
             run.Working[work] = run.Colonists.Count(p => p.CurJob?.workGiverDef?.workType == work);
             colony[work] = run.Working[work];
-            run.Suppliers = run.Pawns.Where(p => fit.ContainsKey((p, work)) && (p.workSettings.GetPriority(work) > 0 || Priorities.Mine(p, run.Minds[p], work, run.Tick))).ToList();
+            run.Suppliers = run.Pawns.Where(p => Workable(p) && fit.ContainsKey((p, work)) && (p.workSettings.GetPriority(work) > 0 || Priorities.Mine(p, run.Minds[p], work, run.Tick))).ToList();
             return;
         }
         if (item.def == null)
@@ -428,7 +440,7 @@ internal static class WorkPlanner
         Pawn representative = null;
         foreach (Pawn pawn in run.Suppliers)
         {
-            if (Measure(pawn, work, def, out bool own))
+            if (Workable(pawn) && Measure(pawn, work, def, out bool own))
             {
                 run.Usable.Add((pawn, work));
                 if (own) run.Self[(pawn, work)] = run.Self.GetValueOrDefault((pawn, work)) + 1;
@@ -448,7 +460,7 @@ internal static class WorkPlanner
     {
         ColonyMindComponent state = run.State;
         WorkWeights weights = PlannerWeights.Work;
-        List<Pawn> pawns = run.Pawns.Where(p => p.Spawned && !p.Dead && !p.Downed && !p.InMentalState).ToList();
+        List<Pawn> pawns = run.Pawns.Where(p => Workable(p) && !p.Downed && !p.InMentalState).ToList();
         List<WorkTypeDef> works = run.Works;
         Dictionary<Pawn, PawnMind> minds = run.Minds;
         Dictionary<(Pawn, WorkTypeDef), float> fit = run.Fit;
@@ -535,6 +547,20 @@ internal static class WorkPlanner
                 desired[work] = (Pawn_WorkSettings.LowestPriority, colony[work] + self.GetValueOrDefault((pawn, work)) > 0 ? Covered : Standby);
             }
         }
+        HashSet<WorkTypeDef> foodWork = Economy.Labour.WorksFor(Economy.Labour.Food).ToHashSet();
+        bool Feeding(Pawn pawn, WorkTypeDef work) => plan.Desired[pawn].Any(d => d.Value == (1, Allocated) && foodWork.Contains(d.Key) && d.Key.naturalPriority < work.naturalPriority
+            && value[(pawn, d.Key)].value > value.GetValueOrDefault((pawn, work)).value * (1f + weights.TieTolerance));
+        foreach ((Economy.LabourItem item, WorkTypeDef work) in run.Labour?.Hands ?? new List<(Economy.LabourItem, WorkTypeDef)>())
+        {
+            bool urgent = item.Key is Economy.Labour.Food or Economy.Labour.Shelter or Economy.Labour.Patient;
+            if (plan.Hands.ContainsKey(work) || colony.GetValueOrDefault(work) + pawns.Sum(p => self.GetValueOrDefault((p, work))) <= 0) continue;
+            if (pawns.Any(p => plan.Desired.TryGetValue(p, out var wanted) && wanted.TryGetValue(work, out var entry) ? entry.priority == 1 : p.workSettings.GetPriority(work) == 1)) continue;
+            Pawn hand = Economy.Labour.Hands(pawns.Where(p => plan.Desired.ContainsKey(p) && allocatable.Contains((p, work)) && usable.Contains((p, work)) && !resting.Contains(p)
+                && (urgent || !Feeding(p, work))), work, run.Crisis);
+            if (hand == null) continue;
+            plan.Desired[hand][work] = (1, Hand);
+            plan.Hands[work] = hand;
+        }
         return plan;
     }
 
@@ -549,7 +575,7 @@ internal static class WorkPlanner
         Dictionary<(Pawn, WorkTypeDef), (float value, int load)> value = plan.Value;
         Dictionary<Pawn, int> load = plan.Load;
         Dictionary<Pawn, WorkAssignment> rows = plan.Rows;
-        foreach (Pawn pawn in plan.Pawns)
+        foreach (Pawn pawn in plan.Pawns.Where(Workable))
         {
             PawnMind mind = run.Minds[pawn];
             mind.workAssessed = true;
@@ -574,8 +600,11 @@ internal static class WorkPlanner
         }
         Settle(map, run.Last, pass);
         Telemetry.RecordWorkAllocation(map.uniqueID, pass, now);
+        if (run.Trigger != "replay") Economy.Labour.Say(run.State, run.Labour, plan.Hands, now);
         return changes;
     }
+
+    private static (int waiting, float urgency) Hauling(Map map) => (map.listerHaulables.ThingsPotentiallyNeedingHauling().Count, 0f);
 
     private static void Settle(Map map, WorkAllocationPass last, WorkAllocationPass pass)
     {
@@ -596,6 +625,8 @@ internal static class WorkPlanner
             });
         }
     }
+
+    private static bool Workable(Pawn pawn) => pawn.workSettings != null && pawn.Spawned && !pawn.Dead;
 
     private static bool Measure(Pawn pawn, WorkTypeDef work, WorkGiverDef def, out bool own)
     {
@@ -642,7 +673,7 @@ internal static class WorkPlanner
             }
             if (scanner.def.scanCells)
             {
-                List<IntVec3> cells = (scanner.PotentialWorkCellsGlobal(pawn) ?? Enumerable.Empty<IntVec3>()).Take(Limits.MaxCells)
+                List<IntVec3> cells = Spread((scanner.PotentialWorkCellsGlobal(pawn) ?? Enumerable.Empty<IntVec3>()).ToList(), Limits.MaxCells)
                     .Where(c => c.InBounds(map) && !c.IsForbidden(pawn)).OrderBy(c => c.DistanceToSquared(pawn.Position)).ToList();
                 int cellsFound = 0;
                 foreach (IntVec3 cell in cells)
@@ -665,8 +696,12 @@ internal static class WorkPlanner
         return found;
     }
 
+    private static IEnumerable<IntVec3> Spread(List<IntVec3> cells, int most) =>
+        cells.Count <= most ? cells : Enumerable.Range(0, most).Select(i => cells[i * cells.Count / most]);
+
     private static bool Raise(Pawn pawn, WorkTypeDef work)
     {
+        if (!Workable(pawn)) return false;
         DefMap<WorkTypeDef, int> map = PriorityMap(pawn.workSettings);
         if (map == null || map[work] != 0) return false;
         map[work] = 1;
@@ -676,23 +711,27 @@ internal static class WorkPlanner
 
     private static void Lower(Pawn pawn, WorkTypeDef work, bool raised)
     {
+        if (!raised || pawn.workSettings == null) return;
         DefMap<WorkTypeDef, int> map = PriorityMap(pawn.workSettings);
-        if (!raised || map == null || map[work] != 1) return;
+        if (map == null || map[work] != 1) return;
         map[work] = 0;
         GiversDirty(pawn.workSettings) = true;
     }
 
-    private static float Demand(WorkTypeDef work, ConcernInputs inputs)
+    private static float Demand(WorkTypeDef work, ConcernInputs inputs, Economy.LabourPlan labour)
     {
         float most = 0f;
+        bool capped = labour?.CapCraft == true && Economy.Labour.Making(work);
         foreach ((string kind, ConcernBinding binding) in ColonyDecisionContract.Current.ConcernOutcomes.Bindings)
         {
             if (binding.Work.Contains(work.defName))
             {
-                most = Math.Max(most, Concerns.Demand(kind, inputs, PlannerWeights.Concern, PlannerWeights.Supply, PlannerWeights.Crisis, PlannerWeights.Schedule));
+                float demand = Concerns.Demand(kind, inputs, PlannerWeights.Concern, PlannerWeights.Supply, PlannerWeights.Crisis);
+                if (capped && labour.Capped.Contains(kind)) demand = Math.Min(demand, Economy.EconomyConfig.Labour.CraftCap);
+                most = Math.Max(most, demand);
             }
         }
-        return PlannerWeights.Work.BaseDemand + most;
+        return PlannerWeights.Work.BaseDemand + most + (labour?.Boost.GetValueOrDefault(work) ?? 0f);
     }
 
     private static float Fit(Pawn pawn, WorkTypeDef work, bool crisis)
@@ -798,160 +837,4 @@ internal static class WorkPlanner
         }
         traitWeights = bound;
     }
-}
-
-internal static class Research
-{
-    internal const string Food = "food";
-    internal const string Heat = "heat";
-    internal const string Defense = "defense";
-    internal const string Power = "power";
-    internal const string Medicine = "medicine";
-    internal const string BenchKind = "researchbench";
-    internal static readonly string[] Needs = { Food, Heat, Defense, Power, Medicine };
-
-    private static readonly Dictionary<ResearchProjectDef, List<string>> needsOf = new();
-    private static List<ThingDef> benches;
-
-    internal static bool Idle => Find.ResearchManager != null && Find.ResearchManager.GetProject() == null;
-
-    internal static List<Building_ResearchBench> Benches(Map map)
-    {
-        return map.listerBuildings.AllBuildingsColonistOfClass<Building_ResearchBench>().ToList();
-    }
-
-    internal static List<ResearchProjectDef> Available(List<Building_ResearchBench> benches)
-    {
-        return DefDatabase<ResearchProjectDef>.AllDefsListForReading
-            .Where(project => project.baseCost > 0f && project.knowledgeCategory == null && project.CanStartNow && benches.Any(b => project.CanBeResearchedAt(b, true)))
-            .ToList();
-    }
-
-    internal static (ResearchProjectDef project, string need) Choose(List<ResearchProjectDef> available, ConcernInputs c, ColonyNeeds needs)
-    {
-        Dictionary<string, float> weights = PlannerWeights.Work.ResearchNeeds;
-        if (c.ClimateResearch != null && available.Contains(c.ClimateResearch))
-        {
-            return (c.ClimateResearch, Heat);
-        }
-        bool heatShort = c.ClimateExposure > 0f;
-        ResearchProjectDef best = null;
-        string bestNeed = null;
-        float bestWeight = float.MinValue;
-        foreach (ResearchProjectDef project in available.OrderBy(p => p.CostApparent).ThenBy(p => p.defName))
-        {
-            string need = NeedsOf(project).Where(n => (n != Food || c.FoodResearch == project) && (n != Heat || heatShort)).OrderByDescending(n => weights.GetValueOrDefault(n)).FirstOrDefault();
-            float weight = need == null ? 0f : weights.GetValueOrDefault(need);
-            if (weight > bestWeight)
-            {
-                best = project;
-                bestNeed = need;
-                bestWeight = weight;
-            }
-        }
-        return (best, bestNeed);
-    }
-
-    private static List<string> NeedsOf(ResearchProjectDef project)
-    {
-        if (needsOf.TryGetValue(project, out List<string> cached))
-        {
-            return cached;
-        }
-        var found = new HashSet<string>();
-        foreach (ThingDef def in project.UnlockedDefs.OfType<ThingDef>())
-        {
-            if (def.building?.isMealSource == true || (def.thingClass != null && typeof(Building_PlantGrower).IsAssignableFrom(def.thingClass))
-                || (def.plant?.harvestedThingDef != null && ColonyNeeds.IsFood(def.plant.harvestedThingDef)) || (def.IsNutritionGivingIngestible && ColonyNeeds.IsFood(def)))
-            {
-                found.Add(Food);
-            }
-            if (def.comps != null && def.comps.Any(comp => (comp is CompProperties_HeatPusher push && push.heatPerSecond != 0f) || (comp is CompProperties_TempControl control && control.energyPerSecond != 0f)))
-            {
-                found.Add(Heat);
-            }
-            if (def.building?.IsTurret == true || def.IsWeapon)
-            {
-                found.Add(Defense);
-            }
-            if (def.comps != null && def.comps.Any(comp => comp is CompProperties_Battery || (comp is CompProperties_Power power && power.PowerConsumption < 0f)))
-            {
-                found.Add(Power);
-            }
-            if (def.IsMedicine)
-            {
-                found.Add(Medicine);
-            }
-        }
-        cached = found.ToList();
-        needsOf[project] = cached;
-        return cached;
-    }
-
-    internal static bool BenchPending(Map map)
-    {
-        return map.listerThings.ThingsInGroup(ThingRequestGroup.Blueprint).Concat(map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingFrame))
-            .Any(thing => thing.Faction == Faction.OfPlayer && thing.def.entityDefToBuild is ThingDef def && def.thingClass != null && typeof(Building_ResearchBench).IsAssignableFrom(def.thingClass));
-    }
-
-    internal static List<ThingDef> BenchDefs() => benches ??= DefDatabase<ThingDef>.AllDefsListForReading
-        .Where(def => def.category == ThingCategory.Building && def.thingClass != null && typeof(Building_ResearchBench).IsAssignableFrom(def.thingClass)
-            && def.BuildableByPlayer && def.blueprintDef != null && def.hasInteractionCell
-            && def.comps?.Any(comp => comp is CompProperties_Power power && power.PowerConsumption > 0f) != true)
-        .OrderBy(def => def.CostStuffCount + (def.CostList?.Sum(cost => cost.count) ?? 0)).ThenBy(def => def.defName).ToList();
-
-    private static bool Affordable(ThingDef def, ColonyNeeds needs, out ThingDef stuff)
-    {
-        bool Covers(ThingDef material) => (def.CostList ?? new List<ThingDefCountClass>())
-            .All(cost => needs.Available(cost.thingDef) >= cost.count + (cost.thingDef == material ? def.CostStuffCount : 0));
-        stuff = null;
-        if (!def.MadeFromStuff)
-        {
-            return Covers(null);
-        }
-        stuff = needs.Items.Keys.Where(material => material.stuffProps?.CanMake(def) == true && needs.Available(material) >= def.CostStuffCount && Covers(material))
-            .OrderBy(material => material.BaseMarketValue).ThenBy(material => material.defName).FirstOrDefault();
-        return stuff != null;
-    }
-
-    internal static BenchPlan Plan(Map map, ColonyNeeds needs, ColonyMindComponent state)
-    {
-        var rooms = RoomPlanner.BenchRooms(map, state).Concat(state.rooms.Where(room => RoomPlanner.Built(map, room))).Distinct().ToList();
-        foreach (ThingDef def in BenchDefs().Where(def => def.IsResearchFinished))
-        {
-            if (!Affordable(def, needs, out ThingDef stuff))
-            {
-                continue;
-            }
-            foreach (PlannedRoom room in SitePlan.RankRooms(map, state, def, rooms))
-            {
-                CellRect interior = room.rect.ContractedBy(1);
-                foreach (IntVec3 cell in interior.Cells.OrderBy(cell => cell.DistanceToSquared(interior.CenterCell)))
-                {
-                    foreach (Rot4 rot in new[] { Rot4.North, Rot4.East, Rot4.South, Rot4.West })
-                    {
-                        CellRect rect = GenAdj.OccupiedRect(cell, rot, def.size);
-                        IntVec3 spot = ThingUtility.InteractionCellWhenAt(def, cell, rot, map);
-                        if (rect.Cells.All(interior.Contains) && interior.Contains(spot) && spot.GetEdifice(map) == null && !BuildPlanner.HasConstruction(map, spot)
-                            && rect.Cells.All(c => c.GetEdifice(map) == null && !BuildPlanner.HasConstruction(map, c))
-                            && GenConstruct.CanPlaceBlueprintAt(def, cell, rot, map, stuffDef: stuff).Accepted)
-                        {
-                            return new BenchPlan(def, stuff, cell, rot, room);
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    internal static string PlaceBench(Map map, ColonyNeeds needs, ColonyMindComponent state, int now, int pawnId)
-    {
-        BenchPlan plan = Plan(map, needs, state);
-        return plan != null && BuildPlanner.TryPlace(map, plan.Def, plan.Cell, plan.Rot, plan.Stuff, BenchKind, state, now, pawnId)
-            ? ColonyMindComponent.PlanKindLabel(plan.Room.role)
-            : null;
-    }
-
-    internal sealed record BenchPlan(ThingDef Def, ThingDef Stuff, IntVec3 Cell, Rot4 Rot, PlannedRoom Room);
 }

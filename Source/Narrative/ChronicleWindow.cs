@@ -134,6 +134,10 @@ public class ChronicleWindow : Window
         {
             PlanOverlay.Shown = !PlanOverlay.Shown;
         }
+        if (Widgets.ButtonText(new Rect(plan.xMax + ColumnGap, row.y, ToggleWidth, row.height), "Minds_ChronicleCustoms".Translate()))
+        {
+            Find.WindowStack.Add(new Customs.CustomsWindow());
+        }
     }
 
     private Pawn FollowTarget()

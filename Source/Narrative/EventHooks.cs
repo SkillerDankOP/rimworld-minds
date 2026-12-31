@@ -7,6 +7,7 @@ using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.AI;
+using WaylithMinds.Customs;
 using WaylithMinds.Minds;
 
 namespace WaylithMinds.Narrative;
@@ -21,6 +22,10 @@ internal static class EventHooks
     internal const int ConfrontFightTicks = 2 * GenDate.TicksPerHour;
     internal const string SocialKind = "social";
     internal const string PreceptKind = "precept";
+    internal const string PreceptWitnessKind = "precept_witness";
+    internal const string PreceptExperienceKind = "precept_experience";
+    internal const string TendedKind = "tended";
+    internal const string WoundedKind = "wounded";
 
     private static readonly Dictionary<string, (string mine, string theirs)> TaleTexts = new()
     {
@@ -153,6 +158,7 @@ internal static class EventHooks
         if (heard != null)
         {
             Beliefs.Interaction(initiator, recipient, intDef, heard);
+            Society.Regard.Interaction(initiator, recipient, intDef, heard);
         }
         Conversations.Notice(initiator, recipient, intDef, whim, told);
     }
@@ -213,6 +219,7 @@ internal static class EventHooks
             return;
         }
         Pawn killer = dinfo?.Instigator as Pawn;
+        Society.SocietyComponent.Instance?.Fallen(dead, killer);
         int importance = NarrativeConfig.Current.Death;
         var told = new HashSet<Pawn> { dead };
         if (dead.RaceProps.Humanlike && map != null && dead.Faction != null && pos.IsValid)
@@ -221,7 +228,7 @@ internal static class EventHooks
             {
                 if (other.Faction == dead.Faction && other.RaceProps.Humanlike && !other.Dead && other.Position.InHorDistOf(pos, DeathRadius) && told.Add(other))
                 {
-                    NarrativeComponent.Remember(other, "death", $"{Who(other, dead).CapitalizeFirst()} died{KilledBy(other, killer, dead)}.", importance, dead);
+                    NarrativeComponent.Remember(other, "death", $"{Who(other, dead).CapitalizeFirst()} died{KilledBy(other, killer, dead)}.", importance, dead, Doer(other, killer, dead));
                 }
             }
         }
@@ -230,9 +237,26 @@ internal static class EventHooks
             if (other.RaceProps.Humanlike && !other.Dead && (other.Spawned || other.IsColonist) && told.Add(other))
             {
                 string relation = other.GetMostImportantRelation(dead)?.GetGenderSpecificLabel(dead) ?? "acquaintance";
-                NarrativeComponent.Remember(other, "death", $"My {relation} {dead.LabelShort} died{KilledBy(other, killer, dead)}.", importance, dead);
+                NarrativeComponent.Remember(other, "death", $"My {relation} {dead.LabelShort} died{KilledBy(other, killer, dead)}.", importance, dead, Doer(other, killer, dead));
             }
         }
+    }
+
+    private static Pawn Doer(Pawn me, Pawn killer, Pawn dead) => killer == null || killer == dead || killer == me ? null : killer;
+
+    internal static void Felt(Pawn doer, Pawn pawn, string kind, Society.FeltMemory felt)
+    {
+        NarrativeComponent component = NarrativeComponent.Instance;
+        if (component == null || felt == null || doer == null || pawn == null || doer == pawn || !pawn.RaceProps.Humanlike || pawn.Dead)
+        {
+            return;
+        }
+        int now = Find.TickManager.TicksGame;
+        if (component.MindOf(pawn.thingIDNumber)?.Recent(kind, doer.thingIDNumber, now - felt.MergeTicks) != null)
+        {
+            return;
+        }
+        NarrativeComponent.Remember(pawn, kind, felt.Text.Replace("{doer}", Who(pawn, doer)).CapitalizeFirst(), felt.Importance, doer);
     }
 
     private static string KilledBy(Pawn me, Pawn killer, Pawn dead)
@@ -347,16 +371,46 @@ internal static class EventHooks
         string tip = $"{precept.def.issue?.LabelCap}: {precept.def.LabelCap}".StripTags();
         string label = thought.LabelCap.StripTags();
         Pawn doer = thought.otherPawn != null && thought.otherPawn != pawn ? thought.otherPawn : null;
-        string text = doer == null
-            ? config.PreceptMemory.Replace("{precept}", tip).Replace("{label}", label)
-            : config.PreceptWitnessMemory.Replace("{name}", doer.LabelShort).Replace("{precept}", tip).Replace("{label}", label);
-        if (component.MindOf(pawn.thingIDNumber)?.Repeats(PreceptKind, text, RepeatTicks) == true)
+        string kind;
+        string text;
+        int importance;
+        if (thought is Thought_MemoryObservation)
+        {
+            kind = PreceptExperienceKind;
+            text = "Minds_PreceptObservation".Translate(label).Resolve();
+            importance = config.PreceptWitness;
+        }
+        else if (doer != null && precept.def.comps?.Any(c => c is PreceptComp_KnowsMemoryThought knows && knows.thought == thought.def && ActionEvent(knows.eventDef)) == true)
+        {
+            kind = PreceptWitnessKind;
+            text = config.PreceptWitnessMemory.Replace("{name}", doer.LabelShort).Replace("{precept}", tip).Replace("{label}", label);
+            importance = config.PreceptWitness;
+        }
+        else if (doer == null && precept.def.comps?.Any(c => c is PreceptComp_SelfTookMemoryThought self && self.thought == thought.def && ActionEvent(self.eventDef)) == true)
+        {
+            kind = PreceptKind;
+            text = config.PreceptMemory.Replace("{precept}", tip).Replace("{label}", label);
+            importance = config.Precept;
+        }
+        else
+        {
+            kind = PreceptExperienceKind;
+            text = "Minds_PreceptExperience".Translate(label, tip).Resolve();
+            importance = config.PreceptWitness;
+        }
+        int now = Find.TickManager.TicksGame;
+        if (component.MindOf(pawn.thingIDNumber)?.Repeats(kind, text, now - RepeatTicks) == true)
         {
             return;
         }
-        NarrativeComponent.Remember(pawn, PreceptKind, text, doer == null ? config.Precept : config.PreceptWitness, doer);
-        NarrativeComponent.Count("precept_violation:" + precept.def.defName);
+        NarrativeComponent.Remember(pawn, kind, text, importance, kind == PreceptWitnessKind ? doer : null);
+        string counter = kind == PreceptExperienceKind ? "precept_experience:" : "precept_violation:";
+        NarrativeComponent.Count(counter + precept.def.defName);
     }
+
+    private static bool ActionEvent(HistoryEventDef ev) => ev != null && ev.defName is not
+        ("ObservedLayingCorpse" or "ObservedLayingRottingCorpse" or "BloodfeederDied" or "InnocentPrisonerDied"
+        or "PrisonerDied" or "MinifiedTreeDied" or "TameVeneratedAnimalDied");
 
     private static string FirstSentence(string text)
     {
@@ -479,6 +533,9 @@ internal static class EncounterMemoryPatch
     }
 
     internal const int EncounterImportance = 6;
+    private static readonly Dictionary<(int, int, JobDef), int> toldByPartner = new();
+
+    static EncounterMemoryPatch() => Colony.GameReset.Register(toldByPartner.Clear);
 
     private static void Postfix(JobDriver __instance, JobCondition condition)
     {
@@ -502,6 +559,13 @@ internal static class EncounterMemoryPatch
                 NarrativeComponent.Count("encounter:" + job.def.defName);
                 return;
             }
+            int now = Find.TickManager.TicksGame;
+            var pair = (Math.Min(actor.thingIDNumber, partner.thingIDNumber), Math.Max(actor.thingIDNumber, partner.thingIDNumber), job.def);
+            if (toldByPartner.TryGetValue(pair, out int told) && now - told < GenDate.TicksPerHour)
+            {
+                return;
+            }
+            toldByPartner[pair] = now;
             NarrativeComponent.Remember(actor, EventHooks.SocialKind, $"{what} with {partner.LabelShort}.", EncounterImportance, partner);
             NarrativeComponent.Remember(partner, EventHooks.SocialKind, $"{what} with {actor.LabelShort}.", EncounterImportance, actor);
             NarrativeComponent.Count("encounter:" + job.def.defName);
@@ -677,15 +741,104 @@ internal static class DeathMemoryPatch
 [HarmonyPatch(typeof(MemoryThoughtHandler), nameof(MemoryThoughtHandler.TryGainMemory), typeof(Thought_Memory), typeof(Pawn))]
 internal static class PreceptMemoryPatch
 {
-    private static void Postfix(Pawn ___pawn, Thought_Memory newThought)
+    private static void Postfix(MemoryThoughtHandler __instance, Thought_Memory newThought)
     {
         try
         {
-            EventHooks.Precept(___pawn, newThought);
+            if (newThought?.sourcePrecept != null && __instance.Memories.Any(t => ReferenceEquals(t, newThought)))
+            {
+                EventHooks.Precept(__instance.pawn, newThought);
+            }
         }
         catch (Exception e)
         {
             EventHooks.Fail("precept", 0x4d1e1b, e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(TendUtility), nameof(TendUtility.DoTend))]
+internal static class TendMemoryPatch
+{
+    private static void Prefix(Pawn doctor, Pawn patient, out (float treatments, RescueTend care) __state)
+    {
+        __state = (patient?.records?.GetValue(RecordDefOf.TimesTendedTo) ?? 0f, null);
+        try
+        {
+            __state.care = RescueCare.BeforeTend(doctor, patient);
+        }
+        catch (Exception e)
+        {
+            EventHooks.Fail("tend before treatment", 0x4d1e26, e);
+        }
+    }
+
+    private static void Postfix(Pawn doctor, Pawn patient, (float treatments, RescueTend care) __state)
+    {
+        if (patient?.records == null || patient.records.GetValue(RecordDefOf.TimesTendedTo) <= __state.treatments)
+        {
+            return;
+        }
+        try
+        {
+            EventHooks.Felt(doctor, patient, EventHooks.TendedKind, Society.SocietyConfig.Current?.Tended);
+            Beliefs.Tended(doctor, patient, Find.TickManager.TicksGame);
+            RescueCare.AfterTend(__state.care, doctor, patient);
+        }
+        catch (Exception e)
+        {
+            EventHooks.Fail("tend", 0x4d1e1c, e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(RestUtility), nameof(RestUtility.TuckIntoBed))]
+internal static class CompletedRescueMemoryPatch
+{
+    private static void Prefix(Building_Bed bed, Pawn taker, Pawn takee, bool rescued, out bool __state)
+    {
+        __state = rescued && taker != null && takee != null && taker != takee
+            && taker.Spawned && taker.RaceProps.Humanlike && takee.RaceProps.Humanlike && !takee.Dead && takee.Downed
+            && !takee.DevelopmentalStage.Baby() && (taker.CurJobDef == JobDefOf.Rescue || taker.CurJobDef == JobDefOf.TakeDownedPawnToBedDrafted)
+            && taker.CurJob.targetA.Thing == takee && taker.CurJob.targetB.Thing == bed
+            && taker.carryTracker?.CarriedThing == takee;
+    }
+
+    private static void Postfix(Building_Bed bed, Pawn taker, Pawn takee, bool __state)
+    {
+        if (!__state || takee.Dead || !takee.Spawned || takee.CurrentBed() != bed)
+        {
+            return;
+        }
+        try
+        {
+            int now = Find.TickManager.TicksGame;
+            Beliefs.Rescued(taker, takee, now);
+            RescueCare.Delivered(taker, takee, now);
+        }
+        catch (Exception e)
+        {
+            EventHooks.Fail("completed rescue", 0x4d1e25, e);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(Pawn), nameof(Pawn.PostApplyDamage))]
+internal static class HeldWoundMemoryPatch
+{
+    private static void Postfix(Pawn __instance, DamageInfo dinfo, float totalDamageDealt)
+    {
+        if (totalDamageDealt <= 0f || __instance.guest == null || (!__instance.IsPrisoner && !__instance.IsSlave) || dinfo.Instigator is not Pawn doer)
+        {
+            return;
+        }
+        try
+        {
+            EventHooks.Felt(doer, __instance, EventHooks.WoundedKind, Society.SocietyConfig.Current?.Wounded);
+        }
+        catch (Exception e)
+        {
+            EventHooks.Fail("wound", 0x4d1e1d, e);
         }
     }
 }

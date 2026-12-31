@@ -124,21 +124,22 @@ internal sealed class Acquisition : ICapacityDomain
         {
             int have = want.Alternatives.Max(d => Accessible(map, d));
             ThingDef garment = Garment(want.Reason);
-            if (garment == null && have >= want.Count || result.Targets.Any(t => t.Def == want.Alternatives[0].defName)) continue;
+            if (garment == null && have >= want.Count || result.Targets.Any(t => t.Def == want.Alternatives[0].defName)
+                || garment != null && Economy.Production.Open(map, garment, want.Alternatives[0].IsStuff ? want.Alternatives[0] : null) <= 0) continue;
             float? warmth = garment == null ? null : Crafts().Where(o => o.Def == garment).Select(o => o.Gain).DefaultIfEmpty(0f).Max();
             result.Targets.Add(new CapacityTarget { Kind = Material, Def = want.Alternatives[0].defName, Count = Math.Max(1, want.Count - have), Reason = want.Reason,
                 Alternatives = want.Alternatives.Select(d => d.defName).ToList(), Builds = garment?.defName, Value = warmth > 0f ? warmth : null });
         }
         foreach (ClimateOption craft in Crafts().Where(o => o.Blocker == "no_bench" && o.Gain > 0f && o.Stuff != null).OrderByDescending(o => o.Gain))
         {
-            if (result.Targets.Any(t => t.Builds == craft.Def.defName)) continue;
+            if (result.Targets.Any(t => t.Builds == craft.Def.defName) || Economy.Production.Open(map, craft.Def, craft.Stuff) <= 0) continue;
             result.Targets.Add(new CapacityTarget { Kind = Material, Def = craft.Stuff.defName, Count = 1, Reason = GarmentReason + craft.Def.defName,
                 Alternatives = new() { craft.Stuff.defName }, Builds = craft.Def.defName, Value = craft.Gain });
         }
         List<ThingDef> gatedCrops = GatedCrops(map).ToList();
         var keys = new HashSet<ThingDef>(gatedCrops.SelectMany(Sowing.Unlockers));
         if (keys.Count > 0)
-            foreach (Thing key in SupplyPlanner.Claimable(map, BuildPlanner.Anchor(map)).Where(t => keys.Contains(t.def))) key.SetForbidden(false, false);
+            foreach (Thing key in SupplyPlanner.Claimable(map, BuildPlanner.Anchor(map)).Where(t => keys.Contains(t.def))) SupplyPlanner.TryReclaim(key);
         foreach (ThingDef crop in gatedCrops)
         {
             float gain = FoodSecurity.UnlockGain(map, crop);
@@ -147,7 +148,8 @@ internal sealed class Acquisition : ICapacityDomain
             else result.Targets.Add(target);
         }
         if (result.Targets.Count < Bounds.MaxDemands)
-            result.Targets.AddRange(Readiness.Gear(state, now, Math.Min(Bounds.MaxDemands - result.Targets.Count, Math.Max(1, Bounds.MaxDemands / 2))));
+            result.Targets.AddRange(Readiness.Gear(state, now, Math.Min(Bounds.MaxDemands - result.Targets.Count, Math.Max(1, Bounds.MaxDemands / 2)))
+                .Where(t => Def(t.Def) is not ThingDef gear || Economy.Production.Open(map, gear, null) > 0));
         result.Targets = result.Targets.Select((t, i) => (t, i)).OrderByDescending(p => p.t.Value > 0f).ThenBy(p => p.i).Select(p => p.t).Take(Bounds.MaxDemands).ToList();
         result.RequiredSlots = result.Deficit = result.Targets.Count;
         return result;
@@ -156,8 +158,10 @@ internal sealed class Acquisition : ICapacityDomain
     private static IEnumerable<CapacityTarget> TopUps(ColonyMindComponent state, int now)
     {
         Map map = state.map;
+        IReadOnlySet<int> paused = ConstructionCommitments.Paused(state, now);
         var constructions = map.listerThings.ThingsInGroup(ThingRequestGroup.Blueprint).Concat(map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingFrame))
-            .Where(t => t.Spawned && t.Faction == Faction.OfPlayer && t is Blueprint_Build or Frame && t is IConstructible).OrderBy(t => t.thingIDNumber).ToList();
+            .Where(t => t.Spawned && t.Faction == Faction.OfPlayer && t is Blueprint_Build or Frame && t is IConstructible
+                && !paused.Contains(t.thingIDNumber)).OrderBy(t => t.thingIDNumber).ToList();
         var needed = new Dictionary<ThingDef, int>();
         foreach (Thing thing in constructions)
             foreach (ThingDefCountClass cost in ((IConstructible)thing).TotalMaterialCost())
@@ -406,8 +410,9 @@ internal sealed class Acquisition : ICapacityDomain
         {
             foreach (Bill_Production bill in giver.BillStack.Bills.OfType<Bill_Production>())
             {
-                if (bill.GetUniqueLoadID() == run.Bill || state.Owned(bill) is not OwnedBill owned || !owned.Matches(bill) || bill.suspended != release || !Cheaper(bill, reserve)) continue;
-                if (release && others.Any(r => Cheaper(bill, r))) continue;
+                if (bill.GetUniqueLoadID() == run.Bill || bill.PawnRestriction != null || state.Owned(bill) is not OwnedBill owned || !owned.Matches(bill) || bill.suspended != release || !Cheaper(bill, reserve)) continue;
+                if (release && (owned.held >= 0 || others.Any(r => Cheaper(bill, r)))) continue;
+                if (!release && Economy.Production.WorkOutstanding(state.map, bill)) continue;
                 bill.suspended = !release;
                 owned.Take(bill);
             }
@@ -527,19 +532,21 @@ internal sealed class Acquisition : ICapacityDomain
         if (def == null || !cell.InBounds(map)) { run.Failure = "unknown_construction"; return false; }
         if (issued)
             return CapabilityPlanner.FindThing(map, run.Construction) is Building built && built.def == def && built.Spawned && built.Faction == Faction.OfPlayer;
-        Pawn actor = ColonyNeeds.ColonistsOf(map).FirstOrDefault(p => Authority.Able(p));
-        ThingDef stuff = Def(node.Stuff);
-        Thing placed;
-        if (def.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) <= 0f && stuff == null) placed = BuildPlanner.Spawn(map, def, cell, new Rot4(node.Rotation), "acquisition", state, now, actor?.thingIDNumber ?? -1);
-        else
+        var planner = new AcquisitionPlanner(state);
+        if (planner.ExistingBench(new HashSet<ThingDef> { def }) is Building existing)
         {
-            if (!GenConstruct.CanPlaceBlueprintAt(def, cell, new Rot4(node.Rotation), map, stuffDef: stuff).Accepted) { run.Failure = "site_taken"; return false; }
-            placed = GenConstruct.PlaceBlueprintForBuild(def, cell, map, new Rot4(node.Rotation), Faction.OfPlayer, stuff);
-            state.Record("acquisition", def, stuff, cell, new Rot4(node.Rotation), now, -1, actor?.thingIDNumber ?? -1);
+            if (CapacityPlanner.ResourceClaimed(state, existing.thingIDNumber, run)) return false;
+            run.Construction = existing.thingIDNumber;
+            run.Bind(existing.thingIDNumber);
+            return true;
         }
+        if (planner.BenchPending(def) || planner.LegacySpacePending(def)) return false;
+        ThingDef stuff = Def(node.Stuff);
+        int pawnId = CapacityPlanner.ActorOf(state, run);
+        Thing placed = def.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) <= 0f && stuff == null
+            ? BuildService.Spawn(state, def, cell, new Rot4(node.Rotation), "acquisition", pawnId, now, run)
+            : BuildService.Place(state, def, stuff, cell, new Rot4(node.Rotation), "acquisition", pawnId, now, run);
         if (placed == null) { run.Failure = "site_taken"; return false; }
-        run.Construction = placed.thingIDNumber;
-        run.Bind(placed.thingIDNumber);
         run.Stages[node.Id] = "issued";
         return placed is Building;
     }
@@ -558,19 +565,20 @@ internal sealed class Acquisition : ICapacityDomain
         if (!issued)
         {
             if (!recipe.AvailableNow) { run.Failure = "research_locked"; return false; }
-            if (!giver.CurrentlyUsableForBills() || giver.BillStack.Count >= BillStack.MaxCount) return false;
+            if (!giver.CurrentlyUsableForBills() || giver.BillStack.Count >= BillStack.MaxCount && Economy.Production.ObsoleteAtFullBench(state, giver) == null) return false;
             if (!recipe.AvailableOnNow(bench))
             {
                 bool fed = recipe.ingredients.All(i => i.GetBaseCount() <= 0f || i.filter.AllowedThingDefs.Sum(d => Accessible(map, d)) >= i.GetBaseCount() * node.Count);
                 if (fed) { Learn(state, "recipe:" + recipe.defName); run.Failure = "recipe_refused"; }
                 return false;
             }
-            if (recipe.MakeNewBill() is not Bill_Production made) { run.Failure = "bill_refused"; return false; }
-            made.repeatMode = BillRepeatModeDefOf.RepeatCount;
-            made.repeatCount = Math.Min(node.Count, Limits.MaxBillCount);
-            if (Def(node.Stuff) is ThingDef stuff && recipe.ingredients.FirstOrDefault(i => i.filter.Allows(stuff)) is IngredientCount part)
-                foreach (ThingDef other in part.filter.AllowedThingDefs.Where(d => d != stuff && d.IsStuff).ToList()) made.ingredientFilter.SetAllow(other, false);
-            giver.BillStack.AddBill(made);
+            void OnlyStuff(Bill_Production b)
+            {
+                if (Def(node.Stuff) is ThingDef stuff && recipe.ingredients.FirstOrDefault(i => i.filter.Allows(stuff)) is IngredientCount part)
+                    foreach (ThingDef other in part.filter.AllowedThingDefs.Where(d => d != stuff && d.IsStuff).ToList()) b.ingredientFilter.SetAllow(other, false);
+            }
+            Bill_Production made = BillService.Counted(giver, recipe, Math.Min(node.Count, Limits.MaxBillCount), OnlyStuff, reclaim: true);
+            if (made == null) { run.Failure = "bill_refused"; return false; }
             run.Bill = made.GetUniqueLoadID();
             run.Baselines[node.Id] = Held(map, measure);
             run.Stages[node.Id] = "issued";
@@ -580,6 +588,12 @@ internal sealed class Acquisition : ICapacityDomain
         run.Delivered[node.Id] = Math.Max(run.Delivered.GetValueOrDefault(node.Id), delivered);
         bool finished = bill == null || bill.repeatCount <= 0;
         if (finished && run.Delivered[node.Id] > 0) return true;
+        if (bill != null && Economy.Production.Held(state, bill))
+        {
+            if (run.Delivered[node.Id] > 0) return true;
+            run.Failure = "need_met";
+            return false;
+        }
         if (bill == null) run.Failure = "bill_removed";
         else if (bill.suspended || bill.PawnRestriction != null) run.Failure = "bill_edited";
         return false;
@@ -631,12 +645,10 @@ internal sealed class Acquisition : ICapacityDomain
         if (!Sowing.Available(crop, map)) { run.Failure = "still_gated"; return false; }
         if (!map.zoneManager.AllZones.OfType<Zone_Growing>().Any(z => z.GetPlantDefToGrow() == crop))
         {
-            Pawn actor = ColonyNeeds.ColonistsOf(map).FirstOrDefault(p => Authority.Able(p));
-            Zone_Growing zone = BuildPlanner.PlaceField(map, BuildPlanner.Anchor(map), state, now, actor?.thingIDNumber ?? -1, float.MaxValue, crop, out _);
+            Zone_Growing zone = BuildPlanner.PlaceField(map, BuildPlanner.Anchor(map), state, now, CapacityPlanner.ActorOf(state, run), float.MaxValue, crop, out _);
             if (zone == null || zone.GetPlantDefToGrow() != crop)
             {
-                Zone_Growing own = state.placements.Where(p => p.kind == BuildPlanner.Growing && p.zoneId >= 0)
-                    .Select(p => map.zoneManager.AllZones.FirstOrDefault(z => z.ID == p.zoneId) as Zone_Growing).FirstOrDefault(z => z != null && z.GetPlantDefToGrow() != crop);
+                Zone_Growing own = BuildPlanner.FallowField(map, state, crop);
                 if (zone != null && zone.GetPlantDefToGrow() != crop) zone.Delete();
                 if (own == null || !BuildPlanner.Restock(map, state, own, crop)) { run.Failure = "no_field"; return false; }
             }
@@ -666,6 +678,7 @@ internal sealed class Acquisition : ICapacityDomain
                 negotiator.jobs.TryTakeOrderedJob(JobMaker.MakeJob(JobDefOf.Goto, trader.Position), JobTag.Misc);
             return false;
         }
+        if (TradeSession.Active) return false;
         TradeSession.SetupWith(trader, negotiator, false);
         try
         {
@@ -675,6 +688,8 @@ internal sealed class Acquisition : ICapacityDomain
             TradeSession.deal.UpdateCurrencyCount();
             if (tradeable.ActionToDo != TradeAction.PlayerBuys || TradeSession.deal.CurrencyTradeable == null
                 || TradeSession.deal.CurrencyTradeable.CountPostDealFor(Transactor.Colony) < 0) { run.Failure = "cannot_afford"; return false; }
+            if (!PlayerForbiddance.RestrictPayment(TradeSession.deal.CurrencyTradeable))
+            { run.Failure = "cannot_afford"; return false; }
             run.Baselines[node.Id] = Held(map, def);
             if (!TradeSession.deal.TryExecute(out bool traded) || !traded) { run.Failure = "trade_refused"; return false; }
         }

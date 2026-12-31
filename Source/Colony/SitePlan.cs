@@ -48,6 +48,8 @@ public sealed class SiteLedger : MapComponent
 
     internal static SiteLedger For(Map map) => map?.GetComponent<SiteLedger>();
 
+    internal float MovingTicksPerDay => traffic == null ? 0f : traffic.Sum() * Math.Max(1, PlannerWeights.Site.SampleTicks) / Math.Max(weightDays, 1f / GenDate.HoursPerDay);
+
     internal float Traffic(IntVec3 cell) => traffic == null || !cell.InBounds(map) ? 0f : traffic[map.cellIndices.CellToIndex(cell)];
 
     internal float Rate(string a, string b) => trips.TryGetValue(Pair(a, b), out float n) ? n / Math.Max(weightDays, 1f / GenDate.HoursPerDay) : 0f;
@@ -299,24 +301,26 @@ internal static partial class SitePlan
     private static readonly Dictionary<int, Facts> facts = new();
     private static readonly Dictionary<(int map, string key), (int tick, float[] field)> fields = new();
 
+    static SitePlan() => GameReset.Register(() =>
+    {
+        facts.Clear();
+        fields.Clear();
+    });
+
     private static SiteWeights W => PlannerWeights.Site;
 
     private static string lastSite;
 
-    internal static readonly bool Enabled =Environment.GetEnvironmentVariable("MINDS_SITE_PLAN") != "0";
+    internal static string LastSite => lastSite;
 
-    internal static IntVec3 Core(Map map) => Enabled ? FactsOf(map).Core : BuildPlanner.Anchor(map);
+    internal static IntVec3 Core(Map map) => FactsOf(map).Core;
 
     internal static CellRect Block(Map map) => FactsOf(map).Block;
 
-    internal static float TrafficAt(Map map, IntVec3 cell) => Enabled ? SiteLedger.For(map)?.Traffic(cell) ?? 0f : 0f;
+    internal static float TrafficAt(Map map, IntVec3 cell) => SiteLedger.For(map)?.Traffic(cell) ?? 0f;
 
     internal static bool Growth(Map map, IntVec3 cell)
     {
-        if (!Enabled)
-        {
-            return false;
-        }
         Facts known = FactsOf(map);
         return known.Block.ExpandedBy(Math.Max(0, W.ReserveRing)).Contains(cell);
     }
@@ -350,6 +354,10 @@ internal static partial class SitePlan
             known.Core = built.Count == 0 ? BuildPlanner.Anchor(map)
                 : new IntVec3(built.Select(c => c.x).OrderBy(x => x).ElementAt(built.Count / 2), 0, built.Select(c => c.z).OrderBy(z => z).ElementAt(built.Count / 2));
             known.Block = CellRect.SingleCell(known.Core);
+        }
+        if (SettlementPlanner.Core(map) is IntVec3 planned)
+        {
+            known.Core = planned;
         }
         known.CoreField = Field(map, new[] { known.Core }, known.StepTicks, float.MaxValue);
         var edges = new List<IntVec3>();
@@ -502,10 +510,6 @@ internal static partial class SitePlan
 
     internal static float TravelTicks(Map map, ColonyMindComponent state, string role, IntVec3 at)
     {
-        if (!Enabled)
-        {
-            return at.DistanceTo(BuildPlanner.Anchor(map));
-        }
         SiteLedger ledger = SiteLedger.For(map);
         Facts site = FactsOf(map);
         int index = map.cellIndices.CellToIndex(at);
@@ -563,10 +567,14 @@ internal static partial class SitePlan
 
     private static bool Sleeps(string role) => role == BuildPlanner.Barracks || role == RoomPlanner.Bedroom;
 
-    private static bool WallLike(Map map, IntVec3 cell)
+    private static bool WallLike(Map map, IntVec3 cell, bool includePlanned = true)
     {
         foreach (Thing thing in cell.GetThingList(map))
         {
+            if (!includePlanned && thing is Blueprint or Frame)
+            {
+                continue;
+            }
             ThingDef def = thing is Blueprint or Frame ? thing.def.entityDefToBuild as ThingDef : thing.def;
             if (def != null && thing.Faction == Faction.OfPlayer && !def.IsDoor && def.passability == Traversability.Impassable && def.holdsRoof && def.category == ThingCategory.Building)
             {
@@ -576,7 +584,7 @@ internal static partial class SitePlan
         return false;
     }
 
-    internal static bool HasWall(Map map, IntVec3 cell) => WallLike(map, cell) || Rock(map, cell);
+    internal static bool HasWall(Map map, IntVec3 cell, bool includePlanned = true) => WallLike(map, cell, includePlanned) || Rock(map, cell);
 
     internal static bool Rock(Map map, IntVec3 cell) => cell.InBounds(map) && cell.GetEdifice(map) is Mineable rock && rock.def.building.isNaturalRock;
 
@@ -630,10 +638,6 @@ internal static partial class SitePlan
 
     internal static bool MineAllowed(Map map, IntVec3 cell)
     {
-        if (!Enabled)
-        {
-            return true;
-        }
         ColonyMindComponent state = ColonyMindComponent.For(map);
         if (state != null && state.rooms.Any(room => room.rect.EdgeCells.Contains(cell)))
         {
@@ -670,9 +674,33 @@ internal static partial class SitePlan
     internal static IntVec3 Inward(CellRect rect, IntVec3 door) =>
         door.z == rect.maxZ ? door + IntVec3.South : door.z == rect.minZ ? door + IntVec3.North : door.x == rect.minX ? door + IntVec3.East : door + IntVec3.West;
 
-    private static IEnumerable<CellRect> Candidates(Map map, ColonyMindComponent state, int width, int height, IntVec3 core)
+    private static IEnumerable<CellRect> Candidates(Map map, ColonyMindComponent state, string role, int width, int height, IntVec3 core)
     {
         var seen = new HashSet<CellRect>();
+        foreach (CellRect ruin in SettlementPlanner.RuinRooms(map, role, width, height))
+        {
+            if (seen.Add(ruin))
+            {
+                yield return ruin;
+            }
+        }
+        if (SettlementPlanner.District(map, role) is CellRect home)
+        {
+            foreach ((int w, int h) in width == height ? new[] { (width, height) } : new[] { (width, height), (height, width) })
+            {
+                for (int x = home.minX; x <= home.maxX - w + 1; x++)
+                {
+                    for (int z = home.minZ; z <= home.maxZ - h + 1; z++)
+                    {
+                        var c = new CellRect(x, z, w, h);
+                        if (seen.Add(c))
+                        {
+                            yield return c;
+                        }
+                    }
+                }
+            }
+        }
         foreach ((int w, int h) in width == height ? new[] { (width, height) } : new[] { (width, height), (height, width) })
         {
             foreach (PlannedRoom room in state.rooms)
@@ -705,7 +733,7 @@ internal static partial class SitePlan
         for (int i = 0; i < cells && faces.Count < W.CandidateLimit / 10; i++)
         {
             IntVec3 cell = core + GenRadial.RadialPattern[i];
-            if (!Rock(map, cell) || cell.Fogged(map))
+            if (!cell.InBounds(map) || cell.Fogged(map) || !Rock(map, cell))
             {
                 continue;
             }
@@ -744,10 +772,10 @@ internal static partial class SitePlan
     }
 
     internal static bool RoomSite(Map map, ColonyMindComponent state, string role, int width, int height, ThingDef stuff, Func<CellRect, IntVec3, bool> accepts,
-        out CellRect rect, out IntVec3 door)
+        out CellRect rect, out IntVec3 door, out IntVec3 entranceRock)
     {
         rect = default;
-        door = IntVec3.Invalid;
+        door = entranceRock = IntVec3.Invalid;
         Facts site = FactsOf(map);
         float wallWork = ThingDefOf.Wall.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) / Math.Max(0.1f, site.BuildSpeed)
             + ThingDefOf.Wall.CostListAdjusted(stuff, false).Sum(cost => cost.count * MaterialTicks(map, cost.thingDef));
@@ -760,17 +788,36 @@ internal static partial class SitePlan
             }
             return ok;
         }
-        var scored = new List<(float score, CellRect rect, IntVec3 door)>();
+        var miners = new Lazy<Pawn[]>(() => ColonyNeeds.ColonistsOf(map)
+            .Where(p => PawnPick.Fits(p, WorkTypeDefOf.Mining) && p.workSettings.GetPriority(WorkTypeDefOf.Mining) > 0
+                && (p.Ideo == null || p.Ideo.MemberWillingToDo(new HistoryEvent(HistoryEventDefOf.Mined, p.Named(HistoryEventArgsNames.Doer)))))
+            .ToArray());
+        var mineCost = new Dictionary<ThingDef, float>();
+        float DigTicks(Mineable rock)
+        {
+            if (!mineCost.TryGetValue(rock.def, out float ticks))
+            {
+                mineCost[rock.def] = ticks = MineTicks(map, rock);
+            }
+            return ticks;
+        }
+        bool allowNotch = role is RoomPlanner.Workshop or RoomPlanner.Recreation or RoomPlanner.Dining;
+        var notches = new Dictionary<(IntVec3 rock, IntVec3 approach), bool>();
+        var scored = new List<(float score, bool misfit, CellRect rect, IntVec3 door, IntVec3 witness)>();
         int carved = 0;
         float bestCarve = float.MaxValue;
         int valid = 0;
-        foreach (CellRect candidate in Candidates(map, state, width, height, site.Core))
+        foreach (CellRect candidate in Candidates(map, state, role, width, height, site.Core))
         {
             if (valid >= W.CandidateLimit)
             {
                 break;
             }
-            if (!candidate.InBounds(map) || candidate.ContractedBy(1).Cells.Any(cell => !(Interior(cell) || Rock(map, cell)) || InsidePlanned(state, cell)))
+            CellRect insideRoom = candidate.ContractedBy(1);
+            if (!candidate.InBounds(map) || candidate.Cells.Any(cell => cell.Fogged(map)) || SettlementPlanner.Beyond(map, candidate)
+                || insideRoom.Cells.Any(cell => InsidePlanned(state, cell)
+                    || !(Interior(cell) || RoomStone(map, cell) && miners.Value.Length > 0
+                        && !BuildPlanner.HasConstruction(map, cell) && cell.GetZone(map) == null && !DoorApproach(state, cell))))
             {
                 continue;
             }
@@ -778,7 +825,11 @@ internal static partial class SitePlan
             bool fits = true;
             foreach (IntVec3 cell in candidate.EdgeCells)
             {
-                if ((OnPlannedEdge(state, cell) && WallLike(map, cell)) || (Rock(map, cell) && !InsidePlanned(state, cell)))
+                if ((OnPlannedEdge(state, cell) && WallLike(map, cell))
+                    || (Rock(map, cell) && !InsidePlanned(state, cell)
+                        && map.designationManager.DesignationAt(cell, DesignationDefOf.Mine) == null
+                        && map.designationManager.DesignationAt(cell, DesignationDefOf.MineVein) == null)
+                    || SiteSurvey.Ruin(map, cell))
                 {
                     shared++;
                 }
@@ -803,13 +854,13 @@ internal static partial class SitePlan
                 Plant plant = cell.GetPlant(map);
                 trees += plant?.def.plant.IsTree == true ? plant.def.plant.harvestWork : 0f;
                 fertile += cell.GetFertility(map);
-                if (!candidate.ContractedBy(1).Contains(cell))
+                if (!insideRoom.Contains(cell))
                 {
                     continue;
                 }
                 if (cell.GetEdifice(map) is Mineable rock && rock.def.building.isNaturalRock)
                 {
-                    carve += MineTicks(map, rock) * (SupplyPlanner.BlockRecipe(rock.def.building.mineableThing).recipe == null ? 1f : 1f - rock.def.building.mineableDropChance);
+                    carve += DigTicks(rock) * (SupplyPlanner.BlockRecipe(rock.def.building.mineableThing).recipe == null ? 1f : 1f - rock.def.building.mineableDropChance);
                 }
                 else if (!cell.Roofed(map))
                 {
@@ -822,27 +873,51 @@ internal static partial class SitePlan
             {
                 continue;
             }
-            float build = (candidate.EdgeCells.Count() - shared) * wallWork + trees + fertile * W.FertileCellTicks + carve + roof
-                + risk * W.InfestationTicks;
+            float misfit = SettlementPlanner.Misfit(map, role, candidate);
+            float build = (candidate.EdgeCells.Count() - shared) * wallWork + trees + fertile * W.FertileCellTicks + carve + roof + risk * W.InfestationTicks + misfit;
             float best = float.MaxValue;
             IntVec3 bestDoor = IntVec3.Invalid;
+            IntVec3 bestWitness = IntVec3.Invalid;
             foreach (IntVec3 cell in candidate.EdgeCells)
             {
                 bool corner = (cell.x == candidate.minX || cell.x == candidate.maxX) && (cell.z == candidate.minZ || cell.z == candidate.maxZ);
-                if (corner || OnPlannedEdge(state, cell) || Rock(map, cell))
+                if (corner || OnPlannedEdge(state, cell) || Rock(map, cell) || SiteSurvey.Ruin(map, cell) && !cell.GetEdifice(map).def.IsDoor)
                 {
                     continue;
                 }
                 IntVec3 outside = Outward(candidate, cell);
-                if (!outside.InBounds(map) || !outside.Walkable(map) || BuildPlanner.HasConstruction(map, outside) || state.rooms.Any(room => room.rect.Contains(outside)))
+                if (!outside.InBounds(map) || outside.Fogged(map) || BuildPlanner.HasConstruction(map, outside)
+                    || state.rooms.Any(room => room.rect.Contains(outside)))
                 {
                     continue;
                 }
-                float travel = TravelTicks(map, state, role, outside) + (Sleeps(role) ? NoiseTicks(map, outside) : 0f);
+                IntVec3 witness = outside;
+                float excavation = 0f;
+                if (!outside.Walkable(map))
+                {
+                    if (!allowNotch || !RoomStone(map, outside) || DoorApproach(state, outside))
+                    {
+                        continue;
+                    }
+                    witness = outside + (outside - cell);
+                    var key = (outside, witness);
+                    if (!notches.TryGetValue(key, out bool feasible))
+                    {
+                        feasible = EntranceNotch(map, state, outside, witness, miners.Value);
+                        notches.Add(key, feasible);
+                    }
+                    if (!feasible)
+                    {
+                        continue;
+                    }
+                    excavation = DigTicks((Mineable)outside.GetEdifice(map));
+                }
+                float travel = excavation + TravelTicks(map, state, role, witness) + (Sleeps(role) ? NoiseTicks(map, witness) : 0f);
                 if (travel < best)
                 {
                     best = travel;
                     bestDoor = cell;
+                    bestWitness = witness;
                 }
             }
             if (!bestDoor.IsValid)
@@ -850,23 +925,29 @@ internal static partial class SitePlan
                 continue;
             }
             valid++;
-            scored.Add((build + best, candidate, bestDoor));
-            if (carve > 0f)
+            scored.Add((build + best, misfit > 0f, candidate, bestDoor, bestWitness));
+            if (carve > 0f || bestWitness != Outward(candidate, bestDoor))
             {
                 carved++;
                 bestCarve = Math.Min(bestCarve, build + best);
             }
         }
-        lastSite = $"{role} {valid} valid, {carved} carving, best {(scored.Count == 0 ? 0f : scored.Min(e => e.score)):0}, best carving {(carved == 0 ? 0f : bestCarve):0}";
+        var inside = scored.Where(e => !e.misfit).ToList();
+        lastSite = $"{role} {valid} valid, {carved} carving, best {(scored.Count == 0 ? 0f : scored.Min(e => e.score)):0}, best carving {(carved == 0 ? 0f : bestCarve):0}, "
+            + $"{inside.Count} in district best {(inside.Count == 0 ? 0f : inside.Min(e => e.score)):0}";
         int tried = 0;
-        foreach ((float _, CellRect candidate, IntVec3 at) in scored.OrderBy(entry => entry.score))
+        foreach ((float _, bool _, CellRect candidate, IntVec3 at, IntVec3 witness) in scored.OrderBy(entry => entry.misfit).ThenBy(entry => entry.score))
         {
             if (tried++ >= W.CandidateLimit / 10)
             {
                 break;
             }
             IntVec3 outside = Outward(candidate, at);
-            if (BuildPlanner.Seals(map, candidate, outside) || state.rooms.Any(room => candidate.ExpandedBy(1).Contains(Outward(room.rect, room.door)) && BuildPlanner.Seals(map, candidate, Outward(room.rect, room.door))))
+            if (witness != outside && candidate.ContractedBy(1).Cells.Any(cell => Rock(map, cell) && !ClearOfRoof(map, cell)))
+            {
+                continue;
+            }
+            if (BuildService.Seals(map, candidate, witness) || state.rooms.Any(room => candidate.ExpandedBy(1).Contains(Outward(room.rect, room.door)) && BuildService.Seals(map, candidate, Outward(room.rect, room.door))))
             {
                 continue;
             }
@@ -874,17 +955,47 @@ internal static partial class SitePlan
             {
                 rect = candidate;
                 door = at;
+                if (witness != outside)
+                {
+                    entranceRock = outside;
+                }
+                SettlementPlanner.Placed(state, role, rect, Find.TickManager.TicksGame);
                 return true;
             }
         }
         return false;
     }
 
+    private static bool RoomStone(Map map, IntVec3 cell)
+    {
+        if (!Rock(map, cell) || cell.GetEdifice(map) is not Mineable { def.building.mineableThing: ThingDef drop })
+        {
+            return false;
+        }
+        return drop.thingCategories?.Any(category => category.defName == "StoneChunks") == true;
+    }
+
+    private static bool ClearOfRoof(Map map, IntVec3 cell) =>
+        !GenRadial.RadialCellsAround(cell, RoofCollapseUtility.RoofMaxSupportDistance, true)
+            .Any(c => c.InBounds(map) && (c.Fogged(map) || c.Roofed(map)));
+
+    private static bool EntranceNotch(Map map, ColonyMindComponent state, IntVec3 rock, IntVec3 approach, Pawn[] miners)
+    {
+        return miners.Length > 0 && !rock.InNoBuildEdgeArea(map) && rock.GetZone(map) == null
+            && !SiteSearch.Reserved(rock, state) && !SiteSearch.InteractionCells(map).Contains(rock)
+            && approach.InBounds(map) && !approach.Fogged(map) && approach.Standable(map)
+            && !BuildPlanner.HasConstruction(map, approach)
+            && !map.designationManager.AllDesignationsAt(rock).Any(d => d.def != DesignationDefOf.Mine && d.def != DesignationDefOf.MineVein)
+            && ClearOfRoof(map, rock)
+            && miners.Any(pawn => !rock.IsForbidden(pawn) && !approach.IsForbidden(pawn)
+                && pawn.CanReach(approach, PathEndMode.OnCell, Danger.Some));
+    }
+
     internal static IEnumerable<ThingDef> WallStuffOrder(Map map, IEnumerable<ThingDef> defaults)
     {
         ColonyMindComponent state = ColonyMindComponent.For(map);
         var counts = new Dictionary<ThingDef, int>();
-        foreach (PlannedRoom room in Enabled ? state?.rooms ?? new List<PlannedRoom>() : new List<PlannedRoom>())
+        foreach (PlannedRoom room in state?.rooms ?? new List<PlannedRoom>())
         {
             foreach (IntVec3 cell in room.rect.EdgeCells)
             {
@@ -906,20 +1017,12 @@ internal static partial class SitePlan
     internal static IEnumerable<PlannedRoom> RankRooms(Map map, ColonyMindComponent state, ThingDef bench, IEnumerable<PlannedRoom> rooms)
     {
         string role = RoomPlanner.RoleOf(bench);
-        if (!Enabled)
-        {
-            return rooms;
-        }
         return rooms.OrderBy(room => room.role == role ? 0 : 1).ThenBy(room => TravelTicks(map, state, role, room.door));
     }
 
     internal static IEnumerable<IntVec3> OutdoorCells(Map map, string role, bool deep = false)
     {
         ColonyMindComponent state = ColonyMindComponent.For(map);
-        if (!Enabled)
-        {
-            return GenRadial.RadialCellsAround(BuildPlanner.Anchor(map), PlannerWeights.Build.SearchRadius, true).Where(c => c.InBounds(map));
-        }
         Facts site = FactsOf(map);
         CellRect ring = site.Block.ExpandedBy(Math.Max(1, W.ReserveRing));
         float radius = PlannerWeights.Build.SearchRadius + Math.Max(site.Block.Width, site.Block.Height) / 2f;
@@ -929,6 +1032,12 @@ internal static partial class SitePlan
         {
             CellRect near = ring.ExpandedBy(Math.Max(1, W.ReserveRing));
             return cells.Where(near.Contains).OrderByDescending(c => Math.Min(site.EdgeField[map.cellIndices.CellToIndex(c)], 1e6f)).ThenBy(c => site.CoreField[map.cellIndices.CellToIndex(c)]);
+        }
+        if (SettlementPlanner.District(map, role) is CellRect home)
+        {
+            return home.Cells.Where(c => c.InBounds(map) && (state == null || !DoorApproach(state, c) && !InsidePlanned(state, c)))
+                .OrderBy(c => state == null ? c.DistanceToSquared(home.CenterCell) : TravelTicks(map, state, role, c))
+                .Concat(cells.Where(c => !home.Contains(c) && !SettlementPlanner.Reserved(map, role, c)).OrderBy(c => state == null ? 0f : TravelTicks(map, state, role, c)));
         }
         return state == null ? cells : cells.OrderBy(c => TravelTicks(map, state, role, c));
     }
@@ -987,6 +1096,10 @@ internal static partial class SitePlan
     internal static Dictionary<string, object> Report(Map map)
     {
         SiteLedger ledger = SiteLedger.For(map);
+        ColonyMindComponent state = ColonyMindComponent.For(map);
+        var approaches = (state?.rooms ?? new List<PlannedRoom>()).Select(room => Outward(room.rect, room.door)).ToHashSet();
+        var pendingNotches = (state?.placements ?? new List<PlannedPlacement>())
+            .Where(p => p.kind == "carve" && approaches.Contains(p.cell)).Select(p => p.cell).ToHashSet();
         var rooms = new List<Dictionary<string, object>>();
         foreach (Room room in map.regionGrid.AllRooms.Where(room => room.ProperRoom && !room.PsychologicallyOutdoors && !room.IsDoorway && room.Role != null && room.Role != RoomRoleDefOf.None))
         {
@@ -1023,10 +1136,10 @@ internal static partial class SitePlan
             ["walls_by_stuff"] = walls,
             ["zones"] = Zones(map),
             ["sleep_disturbed_share"] = Math.Round(ledger?.DisturbedShare ?? 0f, 3),
-            ["site_plan"] = Enabled,
             ["last_site"] = lastSite,
             ["carved"] = ColonyMindComponent.For(map)?.placements.Count(p => p.kind == "carve") ?? 0,
-            ["carve_left"] = map.designationManager.SpawnedDesignationsOfDef(DesignationDefOf.Mine).Count(d => ColonyMindComponent.For(map)?.rooms.Any(room => room.rect.Contains(d.target.Cell)) == true),
+            ["carve_left"] = map.designationManager.SpawnedDesignationsOfDef(DesignationDefOf.Mine).Count(d =>
+                pendingNotches.Contains(d.target.Cell) || state?.rooms.Any(room => room.rect.Contains(d.target.Cell)) == true),
             ["sow_jobs"] = ledger?.sowJobs ?? 0,
             ["harvest_jobs"] = ledger?.harvestJobs ?? 0,
             ["first_harvest_day"] = ledger == null || ledger.firstHarvestTick < 0 ? -1.0 : Math.Round((double)ledger.firstHarvestTick / GenDate.TicksPerDay, 2),

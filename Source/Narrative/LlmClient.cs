@@ -132,6 +132,10 @@ internal static class LlmClient
 
     internal static bool Ready(string endpoint, bool count)
     {
+        if (Gym.GymBoot.LlmOff)
+        {
+            return false;
+        }
         lock (healthLock)
         {
             if (DateTime.UtcNow >= retryAtUtc)
@@ -237,6 +241,11 @@ internal static class LlmClient
 
     internal static LlmAdmit Enqueue(LlmRequest request)
     {
+        if (Gym.GymBoot.LlmOff)
+        {
+            Count("gym_llm_off:" + request.Kind);
+            return LlmAdmit.Shed;
+        }
         LlmAdmit admit;
         lock (gate)
         {

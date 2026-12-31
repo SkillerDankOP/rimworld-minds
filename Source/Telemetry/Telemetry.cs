@@ -444,6 +444,14 @@ internal static class Telemetry
         }
     }
 
+    internal static void RecordPopulation(PopulationEvent record)
+    {
+        if (Ready())
+        {
+            Enqueue(new PopulationTransition(record) { Tick = record.tick });
+        }
+    }
+
     internal static void RecordChronicle(ChronicleEntry entry)
     {
         if (!Ready())
@@ -672,6 +680,31 @@ internal static class Telemetry
 
         internal override void Write(Utf8JsonWriter json)
         {
+        }
+    }
+
+    private sealed class PopulationTransition(PopulationEvent record) : Event
+    {
+        internal override string Name => "population";
+
+        internal override void Write(Utf8JsonWriter json)
+        {
+            json.WriteNumber("seq", record.seq);
+            json.WriteNumber("id", record.id);
+            json.WriteString("name", record.name);
+            json.WriteNumber("map", record.map);
+            json.WriteString("kind", record.kind);
+            json.WriteNumber("actor", record.actor);
+            json.WriteString("detail", record.detail);
+            json.WriteString("presence", record.presence);
+            json.WriteBoolean("player_faction", record.playerFaction);
+            if (record.downAt >= 0)
+            {
+                json.WriteNumber("down_at", record.downAt);
+                json.WriteBoolean("carried", record.carried);
+                json.WriteBoolean("rescued", record.rescued);
+                json.WriteBoolean("tended", record.tended);
+            }
         }
     }
 

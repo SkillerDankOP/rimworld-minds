@@ -13,15 +13,34 @@ internal static class MentalCrisis
     private static int attackersTick = -1;
     private static readonly List<Pawn> attackers = new();
     private static readonly Dictionary<int, (int attacker, string key)> noted = new();
-    private static readonly Dictionary<int, int> rescues = new();
     private static readonly Dictionary<int, (int target, float mood, int tick, AbilityDef def)> comforting = new();
     private static readonly Dictionary<AbilityDef, (int count, float sum)> comforted = new();
+    private const string GraveKind = "grave";
     private static readonly HashSet<(int map, IntVec3 cell)> graves = new();
     private static readonly Dictionary<int, List<Pawn>> groups = new();
     private static Map groupsMap;
     private static int groupsTick = -1;
     private static readonly Dictionary<int, string> plans = new();
     private static int plansTick = -1;
+
+    static MentalCrisis()
+    {
+        GameReset.Register(() =>
+        {
+            attackersMap = null;
+            attackersTick = -1;
+            attackers.Clear();
+            noted.Clear();
+            comforting.Clear();
+            comforted.Clear();
+            graves.Clear();
+            groups.Clear();
+            groupsMap = null;
+            groupsTick = -1;
+            plans.Clear();
+            plansTick = -1;
+        });
+    }
 
     internal static bool AggressiveAlly(Pawn other, Pawn viewer)
     {
@@ -155,7 +174,7 @@ internal static class MentalCrisis
         if (!noted.TryGetValue(pawn.thingIDNumber, out (int attacker, string key) last) || last != (calm.Target.thingIDNumber, Calming.Calm))
         {
             noted[pawn.thingIDNumber] = (calm.Target.thingIDNumber, Calming.Calm);
-            Narrative.Chronicle.Add(Narrative.Chronicle.Decision, pawn, "Minds_DoCalm".Translate(calm.Target.LabelShort, calm.Giver.label).Resolve().CapitalizeFirst() + ".",
+            DecisionRecord.Write(pawn, Concerns.Mood, "Minds_DoCalm".Translate(calm.Target.LabelShort, calm.Giver.label).Resolve(),
                 "Minds_ConcernBreak".Translate(calm.Target.LabelShort, calm.Target.MentalStateDef?.label ?? "-").Resolve());
         }
         return talk;
@@ -168,7 +187,7 @@ internal static class MentalCrisis
             return;
         }
         noted[pawn.thingIDNumber] = (attacker.thingIDNumber, key);
-        Narrative.Chronicle.Add(Narrative.Chronicle.Decision, pawn, key.Translate(attacker.LabelShort).Resolve().CapitalizeFirst() + ".",
+        DecisionRecord.Write(pawn, Concerns.Defense, key.Translate(attacker.LabelShort).Resolve(),
             "Minds_ConcernBreak".Translate(attacker.LabelShort, attacker.MentalStateDef?.label ?? "-").Resolve());
     }
 
@@ -329,12 +348,17 @@ internal static class MentalCrisis
         {
             return 0;
         }
+        ColonyMindComponent state = ColonyMindComponent.For(map);
+        if (state == null)
+        {
+            return 0;
+        }
         float lead = PlannerWeights.Crisis.RescueLead;
         int now = Find.TickManager.TicksGame;
         int sent = 0;
         foreach (Pawn ally in ColonyNeeds.ColonistsOf(map).Where(p => p.Spawned && p.Downed && !p.InBed() && !Carried(map, p)))
         {
-            if (rescues.TryGetValue(ally.thingIDNumber, out int last) && now - last < GenDate.TicksPerHour)
+            if (!state.cooldowns.Ready(Cooldowns.Rescue, now, GenDate.TicksPerHour, ally.thingIDNumber))
             {
                 continue;
             }
@@ -355,8 +379,8 @@ internal static class MentalCrisis
             if (rescuer.jobs.TryTakeOrderedJob(job, JobTag.Misc, requestQueueing: false))
             {
                 job.playerForced = false;
-                rescues[ally.thingIDNumber] = now;
-                Narrative.Chronicle.Add(Narrative.Chronicle.Decision, rescuer, "Minds_DoRescue".Translate(ally.LabelShort).Resolve().CapitalizeFirst() + ".",
+                state.cooldowns.Mark(Cooldowns.Rescue, now, ally.thingIDNumber);
+                DecisionRecord.Write(rescuer, Concerns.Hospital, "Minds_DoRescue".Translate(ally.LabelShort).Resolve(),
                     "Minds_ConcernKidnap".Translate(ally.LabelShort, nearest.LabelDefinite()).Resolve());
                 sent++;
             }
@@ -391,7 +415,7 @@ internal static class MentalCrisis
             if (!best.giver.jobs.TryTakeOrderedJob(job, JobTag.Misc, requestQueueing: false)) continue;
             job.playerForced = false;
             comforting[best.giver.thingIDNumber] = (target.thingIDNumber, state.Current, now, best.ability.def);
-            Narrative.Chronicle.Add(Narrative.Chronicle.Decision, best.giver, "Minds_DoComfort".Translate(best.ability.def.label, target.LabelShort).Resolve().CapitalizeFirst() + ".",
+            DecisionRecord.Write(best.giver, Concerns.Mood, "Minds_DoComfort".Translate(best.ability.def.label, target.LabelShort).Resolve(),
                 "Minds_ConcernComfort".Translate(target.LabelShort, state.Current.ToStringPercent(), state.Lower.ToStringPercent()).Resolve());
             sent++;
         }
@@ -429,21 +453,29 @@ internal static class MentalCrisis
         if (wanted <= 0 || !(BurialRelief(map, colonists, unburied) > 0f)) return 0;
         ThingDef def = DefDatabase<ThingDef>.AllDefsListForReading.Where(d => Casket(d) && d.BuildableByPlayer && d.IsResearchFinished && !d.MadeFromStuff)
             .OrderBy(d => d.CostList?.Sum(c => c.count) ?? 0).ThenBy(d => d.GetStatValueAbstract(StatDefOf.WorkToBuild)).FirstOrDefault();
-        if (def == null) return 0;
+        ColonyMindComponent state = ColonyMindComponent.For(map);
+        if (def == null || state == null) return 0;
+        Pawn speaker = Authority.Speaker(colonists, state.speakerId);
+        Pawn actor = Authority.Moralist(colonists, Authority.Leader(colonists, speaker))?.Pawn ?? PawnPick.Best(colonists, WorkTypeDefOf.Construction)
+            ?? speaker ?? colonists.FirstOrDefault(Authority.Able);
+        if (actor == null) return 0;
         IntVec3 anchor = BuildPlanner.Anchor(map);
+        int now = Find.TickManager.TicksGame;
         int placed = 0;
-        foreach (IntVec3 cell in GenRadial.RadialCellsAround(anchor, GenRadial.MaxRadialPatternRadius - 1f, true))
+        foreach (var site in SiteSearch.Footprints(map, SiteSearch.Radial(map, anchor, GenRadial.MaxRadialPatternRadius - 1f), def, new[] { def.defaultPlacingRot },
+            rect => rect.Cells.All(c => !c.Fogged(map) && c.GetRoom(map)?.PsychologicallyOutdoors != false && map.zoneManager.ZoneAt(c) == null),
+            reach: c => colonists.Any(p => p.CanReach(c, PathEndMode.Touch, Danger.Some))))
         {
             if (placed >= wanted) break;
-            if (!cell.InBounds(map) || cell.Fogged(map) || cell.GetRoom(map)?.PsychologicallyOutdoors == false || map.zoneManager.ZoneAt(cell) != null
-                || !GenConstruct.CanPlaceBlueprintAt(def, cell, def.defaultPlacingRot, map).Accepted || !colonists.Any(p => p.CanReach(cell, PathEndMode.Touch, Danger.Some))) continue;
-            GenConstruct.PlaceBlueprintForBuild(def, cell, map, def.defaultPlacingRot, Faction.OfPlayer, null);
-            graves.Add((map.uniqueID, cell));
+            if (BuildService.Place(state, def, null, site.cell, site.rot, GraveKind, actor.thingIDNumber, now) == null) continue;
+            graves.Add((map.uniqueID, site.cell));
             placed++;
         }
         if (placed > 0)
-            Narrative.Chronicle.Add(Narrative.Chronicle.Decision, colonists.FirstOrDefault(), "Minds_DoBury".Translate(placed, Find.ActiveLanguageWorker.Pluralize(def.label, placed)).Resolve().CapitalizeFirst() + ".",
+        {
+            DecisionRecord.Write(actor, Concerns.Mood, "Minds_DoBury".Translate(placed, Find.ActiveLanguageWorker.Pluralize(def.label, placed)).Resolve(),
                 "Minds_ConcernBury".Translate(unburied.Count).Resolve());
+        }
         return placed;
     }
 

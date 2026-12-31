@@ -14,6 +14,7 @@ internal sealed class ProductionCapacity : ICapacityDomain
 
     public string Key => "production";
     private static CapacityContract Limits => CapacityContract.Current;
+    public bool Urgent(CapacityExecution run) => run?.Proposal?.Targets?.Any(t => t.Reason is MealFamily or MedicineFamily) == true;
 
     public CapacityObservation Observe(ColonyMindComponent state, int now)
     {
@@ -108,11 +109,8 @@ internal sealed class ProductionCapacity : ICapacityDomain
         if (!recipe.AvailableNow || !recipe.AvailableOnNow(bench) || !giver.CurrentlyUsableForBills()) return false;
         if (giver.BillStack.Bills.Any(b => b.recipe == recipe && !b.suspended)) return true;
         if (giver.BillStack.Bills.Any(b => b.recipe == recipe)) return false;
-        if (giver.BillStack.Count >= BillStack.MaxCount || recipe.MakeNewBill() is not Bill_Production bill) return false;
-        bill.repeatMode = BillRepeatModeDefOf.RepeatCount;
-        bill.repeatCount = Math.Min(node.Count, Limits.MaxBillCount);
-        bill.ingredientFilter.CopyAllowancesFrom(recipe.defaultIngredientFilter);
-        giver.BillStack.AddBill(bill);
+        Bill_Production bill = BillService.Counted(giver, recipe, Math.Min(node.Count, Limits.MaxBillCount), b => b.ingredientFilter.CopyAllowancesFrom(recipe.defaultIngredientFilter));
+        if (bill == null) return false;
         run.Bill = bill.GetUniqueLoadID();
         return true;
     }
@@ -230,7 +228,7 @@ internal sealed class ProductionCapacity : ICapacityDomain
         var offer = new CapacityProposal
         {
             Domain = "production", Action = "produce", Gain = Slots(units, made.thingDef),
-            Targets = new() { new() { Thing = 0, Def = made.thingDef.defName, Count = units } },
+            Targets = new() { new() { Thing = 0, Def = made.thingDef.defName, Count = units, Reason = Family(made.thingDef) } },
             Cells = bench.OccupiedRect().Cells.OrderBy(c => c.x).ThenBy(c => c.z).Take(Limits.MaxAddedCells).Select(c => new[] { c.x, c.z }).ToList(),
             Cost = Limits.BillCost + repeat * recipe.workAmount / Limits.EffortScaleTicks
                 + repeat * recipe.ingredients.Sum(i => i.GetBaseCount()) * Limits.MaterialCost

@@ -86,12 +86,19 @@
   <Minds_ConcernKind_protect>sheltering our goods</Minds_ConcernKind_protect>
   <Minds_ConcernProtect>our goods lose {0} silver a day to the weather; worst is {1} at {2}/{3} HP, losing {4} a day</Minds_ConcernProtect>
   <Minds_DoProtect>asked for a sheltered store, {0} silver a day is wasting outside: {1}</Minds_DoProtect>
+  <Minds_ConcernKind_fire>fire</Minds_ConcernKind_fire>
+  <Minds_ConcernFire>{0} fires burned near our things and {1} more hands were needed to beat them</Minds_ConcernFire>
+  <Minds_ConcernFireBurned>the fire had burned {0} of the structures we planned</Minds_ConcernFireBurned>
+  <Minds_DoFireSelf>went to beat the fire</Minds_DoFireSelf>
+  <Minds_DoFireSend>raised the alarm and sent {0} to beat the fire: {1}</Minds_DoFireSend>
+  <Minds_DoFireKeepOut>kept {0} back from a fire we could not beat</Minds_DoFireKeepOut>
+  <Minds_DoFireHome>added {0} cells around our planned buildings and fields to the home area</Minds_DoFireHome>
+  <Minds_DoFireRebuild>planned {0} burned structures again</Minds_DoFireRebuild>
   <Minds_ConcernKind_tidy>tidying</Minds_ConcernKind_tidy>
   <Minds_ConcernTidy>{0} things lie about and {1} messes need sweeping</Minds_ConcernTidy>
   <Minds_DoTidy>took up {0} because the place was untidy: {1} things about, {2} messes</Minds_DoTidy>
   <Minds_ConcernKind_craft>own clothes</Minds_ConcernKind_craft>
   <Minds_ConcernCraft>{0} colonists lack warm clothes, {1} medicine short</Minds_ConcernCraft>
-  <Minds_DoCraft>set a bench to make {0}</Minds_DoCraft>
   <Minds_ConcernKind_upkeep>the state of the place</Minds_ConcernKind_upkeep>
   <Minds_ConcernUpkeep>the place needs work</Minds_ConcernUpkeep>
   <Minds_ConcernUpkeepWhy>{0}: {1}</Minds_ConcernUpkeepWhy>
@@ -120,8 +127,6 @@
   <Minds_DoMine>marked {0} rock for mining</Minds_DoMine>
   <Minds_DoStonecut>set a bench to cut stone blocks</Minds_DoStonecut>
   <Minds_DoUpkeep>took on {0}: {1}</Minds_DoUpkeep>
-  <Minds_ConcernCraft>I wear nothing on one layer and a bench could make it</Minds_ConcernCraft>
-  <Minds_DoCraft>set to make a {0} for myself</Minds_DoCraft>
   <Minds_ConcernIdle>nothing to do for {0} h</Minds_ConcernIdle>
   <Minds_DoIdleResearch>took up research on {0} rather than stand about</Minds_DoIdleResearch>
   <Minds_ConcernResearch>no research project was set, with {0} open to start</Minds_ConcernResearch>
@@ -224,6 +229,8 @@
   <Minds_DoCookingSpot>set up a {0} and a butcher spot to cook on until a kitchen stands</Minds_DoCookingSpot>
   <Minds_DoHarvest>marked {0} crops for an early harvest</Minds_DoHarvest>
   <Minds_DoFrostHarvest>marked {0} crops to cut before the frost kills them</Minds_DoFrostHarvest>
+  <Minds_DoRipeHarvest>took up harvesting {0} ripe food crops</Minds_DoRipeHarvest>
+  <Minds_RipeHarvestReason>we have {0} days of reachable food and ripe crops waiting to be harvested</Minds_RipeHarvestReason>
   <Minds_DoStoreFood>made a store of {0} cells under a roof indoors for food spoiling in the open, keeping {1} nutrition</Minds_DoStoreFood>
   <Minds_DoPreserve>marked {0} cells to roof over food left in the open, keeping {1} nutrition from spoiling</Minds_DoPreserve>
   <Minds_DoBreakOut>marked the {0} that walled me in for deconstruction</Minds_DoBreakOut>
@@ -238,6 +245,26 @@
   <Minds_DoHunt>marked {0} animals for hunting</Minds_DoHunt>
   <Minds_DoArm>went to fetch the {0} to hunt with</Minds_DoArm>
   <Minds_DoChop>marked {0} trees for cutting</Minds_DoChop>
+  <Minds_DoSleepMove>took the {0}, {1}: {2} mood better each night</Minds_DoSleepMove>
+  <Minds_DoSleepTogether>took the {0} with {1}, {2}: {3} mood better between us each night</Minds_DoSleepTogether>
+  <Minds_SleepBedroom>a room of my own</Minds_SleepBedroom>
+  <Minds_SleepNoBed>a bed at last</Minds_SleepNoBed>
+  <Minds_SleepBetter>where I sleep better</Minds_SleepBetter>
+  <Minds_ConcernSleep>I would sleep {0} mood better in another bed</Minds_ConcernSleep>
+  <Minds_ConcernArms>my weapon costs me {0} mood my faith would spare me</Minds_ConcernArms>
+  <Minds_DoArmsRespect>took up the {0} in place of the despised {1}, {2} mood better</Minds_DoArmsRespect>
+  <Minds_ConcernPain>a dose would spare me {0} mood of pain</Minds_ConcernPain>
+  <Minds_ConcernWithdrawal>withdrawal has my mood {0} from breaking</Minds_ConcernWithdrawal>
+  <Minds_ConcernReliefBroken>my mood is {0} below breaking</Minds_ConcernReliefBroken>
+  <Minds_DoPainDose>took {0} for the pain, {1} mood better</Minds_DoPainDose>
+  <Minds_DoWithdrawDose>took {0} before {1} broke me</Minds_DoWithdrawDose>
+  <Minds_DoWithdrawRide>chose to ride out {0} on {1} lighter hours</Minds_DoWithdrawRide>
+  <Minds_ConcernReliefBreak>my mood is {0} above breaking</Minds_ConcernReliefBreak>
+  <Minds_ConcernReliefJoy>my joy is down to {0}</Minds_ConcernReliefJoy>
+  <Minds_DoReliefBreak>lightened my day before I break: {0} hours off work, {1} of them asleep</Minds_DoReliefBreak>
+  <Minds_DoReliefJoy>set {0} hours of recreation for myself</Minds_DoReliefJoy>
+  <Minds_DoChopBy>had {0} cut {1} trees, so no tree lover had to fell one</Minds_DoChopBy>
+  <Minds_DoSpareTrees>left {0} trees standing: felling one costs {1} mood-days, its wood is worth {2}</Minds_DoSpareTrees>
   <Minds_DoFuel>took up hauling first to refuel the {0}</Minds_DoFuel>
   <Minds_DoWorkshop>planned a {0} where it can work</Minds_DoWorkshop>
   <Minds_DoSeats>planned {0} seats at a table</Minds_DoSeats>
@@ -270,7 +297,9 @@
   <Minds_DoAskDoctor>asked {0} to help with the patients</Minds_DoAskDoctor>
   <Minds_DoWardenFirst>took up warden work first for {0} helpless prisoners</Minds_DoWardenFirst>
   <Minds_ConcernCare>{0} patients waited for care with {1} doctors on hand</Minds_ConcernCare>
-  <Minds_DoCare>raised medical care for {0} colonists to {1}</Minds_DoCare>
+  <Minds_DoCare>set medical care to fit wounds and stock: {0}</Minds_DoCare>
+  <Minds_CareTo>{0} to {1}</Minds_CareTo>
+  <Minds_ConcernCareFit>{0} patients waited and the best medicine should go to the worst wounds</Minds_ConcernCareFit>
   <Minds_DoRest>asked {0} patients to stay in bed</Minds_DoRest>
   <Minds_DoHerbal>billed herbal medicine at the {0}</Minds_DoHerbal>
   <Minds_DoHealroot>marked {0} healroot plants for harvest</Minds_DoHealroot>
@@ -299,6 +328,9 @@
   <Minds_ConcernOdds>{0} of us against the {1} at odds of {2} to 1</Minds_ConcernOdds>
   <Minds_ConcernKidnap>{1} could reach {0} on the ground</Minds_ConcernKidnap>
   <Minds_ConcernPatient>{0} could not look after themselves and nobody was with them</Minds_ConcernPatient>
+  <Minds_ConcernPatientDying>{0} would die within {1} hours untreated</Minds_ConcernPatientDying>
+  <Minds_DoSelfTend>tended their own wounds with no other doctor free</Minds_DoSelfTend>
+  <Minds_DoSelfTendAllow>allowed themselves to self-tend with no other doctor</Minds_DoSelfTendAllow>
   <Minds_DoPrisonSpot>set a prisoner spot {0}</Minds_DoPrisonSpot>
   <Minds_DoPrisonCell>marked the prisoner room as a cell again</Minds_DoPrisonCell>
   <Minds_DoWard>put {0} on warden work first</Minds_DoWard>
@@ -310,6 +342,9 @@
   <Minds_DoNightSleep>moved my sleep back to the night, {0} hours changed</Minds_DoNightSleep>
   <Minds_DoResearchBench>placed a research bench in the {0}</Minds_DoResearchBench>
   <Minds_DoResearch>chose to research {0}, {1}</Minds_DoResearch>
+  <Minds_DoResearchToward>chose to research {0} on the way to {1}, {2}</Minds_DoResearchToward>
+  <Minds_DoResearchRedirect>set {0} aside and {1}</Minds_DoResearchRedirect>
+  <Minds_ConcernResearchRedirect>a crisis made {1} worth more than {0}, even after switching</Minds_ConcernResearchRedirect>
   <Minds_ResearchNeed_food>since the food would not last to the next harvest</Minds_ResearchNeed_food>
   <Minds_ResearchNeed_heat>since the cold was coming</Minds_ResearchNeed_heat>
   <Minds_ResearchNeed_defense>for our defense</Minds_ResearchNeed_defense>
@@ -395,6 +430,7 @@
   <Minds_StorytellerReadOnlyBadge>Read-only</Minds_StorytellerReadOnlyBadge>
   <Minds_StorytellerRefused>Storyteller mode: the colonists decide what changes.</Minds_StorytellerRefused>
   <Minds_DeferredDialogLabel>Waiting: {0}</Minds_DeferredDialogLabel>
+  <Minds_ApproachingGroupAdmittedLabel>Group admitted</Minds_ApproachingGroupAdmittedLabel>
   <Minds_DeferredDialogText>This window opened on its own while you watched, so it waits here instead of pausing the game. Open the letter to see it.</Minds_DeferredDialogText>
   <Minds_ChronicleColonyNamed>{0} named the colony {1} and its home {2}</Minds_ChronicleColonyNamed>
   <Minds_ChronicleColonyFactionNamed>{0} named the colony {1}</Minds_ChronicleColonyFactionNamed>
@@ -414,7 +450,7 @@
   <Minds_SettingsConversations_Tip>Deep talks, insults, kind words and courtship get two spoken lines in the pawns' Log tabs and the chronicle. When the model falls behind, a talk is skipped rather than answered after the moment passed.</Minds_SettingsConversations_Tip>
   <Minds_SettingsProvider>Model provider</Minds_SettingsProvider>
   <Minds_SettingsProvider_local>Local llama-server</Minds_SettingsProvider_local>
-  <Minds_SettingsProvider_local_Tip>tools/llm_server.ps1 serves a GGUF model on 127.0.0.1:9932; nothing leaves this computer and no key is needed.</Minds_SettingsProvider_local_Tip>
+  <Minds_SettingsProvider_local_Tip>Uses a llama.cpp server you run on 127.0.0.1:9932; nothing leaves this computer and no key is needed.</Minds_SettingsProvider_local_Tip>
   <Minds_SettingsProvider_openrouter>OpenRouter</Minds_SettingsProvider_openrouter>
   <Minds_SettingsProvider_openrouter_Tip>Sends prompts to openrouter.ai and is billed per token; the cost of this session shows below. Needs an OpenRouter key in the environment or the Windows Credential Manager.</Minds_SettingsProvider_openrouter_Tip>
   <Minds_SettingsProvider_custom>Other OpenAI-compatible endpoint</Minds_SettingsProvider_custom>
@@ -470,6 +506,357 @@
   <Minds_Capability_remove_apparel>chose to take off the {0}</Minds_Capability_remove_apparel>
   <Minds_Capability_relocate>chose a more comfortable place</Minds_Capability_relocate>
   <Minds_Capability_satisfy_need>went to see to my {0}</Minds_Capability_satisfy_need>
-  <Minds_DoAvailableWork>Took up {0} because there was work waiting.</Minds_DoAvailableWork>
-  <Minds_AvailableWorkReason>I was idle and found work I could do.</Minds_AvailableWorkReason>
+  <Minds_DoAvailableWork>took up {0} because there was work waiting</Minds_DoAvailableWork>
+  <Minds_AvailableWorkReason>idle hands found work they could do</Minds_AvailableWorkReason>
+  <Minds_TabValues>Values</Minds_TabValues>
+  <Minds_TabValuesLegend>What they hold dear, from -1 to 1: the sum of their culture, their upbringing and what they lived through.</Minds_TabValuesLegend>
+  <Minds_TabValueLine>{0} {1} (culture {2}, upbringing {3}, experience {4})</Minds_TabValueLine>
+  <Minds_ValueShifted>What {0} lived through moved what they hold dear: {1}</Minds_ValueShifted>
+  <Minds_ValueAxis_safety>safety</Minds_ValueAxis_safety>
+  <Minds_ValueAxis_comfort>comfort</Minds_ValueAxis_comfort>
+  <Minds_ValueAxis_kin>kin</Minds_ValueAxis_kin>
+  <Minds_ValueAxis_faith>faith</Minds_ValueAxis_faith>
+  <Minds_ValueAxis_standing>standing</Minds_ValueAxis_standing>
+  <Minds_ValueAxis_order>order</Minds_ValueAxis_order>
+  <Minds_ValueAxis_freedom>freedom</Minds_ValueAxis_freedom>
+  <Minds_ValueAxis_craft>craft</Minds_ValueAxis_craft>
+  <Minds_ValueReason>{0}; {1} holds {2} dear ({3})</Minds_ValueReason>
+  <Minds_ValueReasonLow>{0}; {1} cares little for {2} ({3})</Minds_ValueReasonLow>
+  <Minds_ValueAnswer>values {0} {1} weigh {2}</Minds_ValueAnswer>
+  <Minds_RequestWhyMind>{0}; {1}</Minds_RequestWhyMind>
+  <Minds_AmbitionWhy_values>what they hold dear</Minds_AmbitionWhy_values>
+  <Minds_BeliefMoved>{0} believes {1} {2} ({3})</Minds_BeliefMoved>
+  <Minds_DoAgree>agreed to {0}'s request to {1}</Minds_DoAgree>
+  <Minds_DoRefuse>refused {0}'s request to {1}</Minds_DoRefuse>
+  <Minds_TemperamentShifted>What {0} lived through moved their temperament: {1}</Minds_TemperamentShifted>
+  <Minds_DoWhimRule>felt like a {0} {1}</Minds_DoWhimRule>
+  <Minds_DoGoalAdopt>set their mind on a goal: {0} {1}</Minds_DoGoalAdopt>
+  <Minds_DoGoalDrop>let go of a goal: {0} {1}</Minds_DoGoalDrop>
+  <Minds_InnerGoalGone>it no longer fits what they hold dear or who is around</Minds_InnerGoalGone>
+  <Minds_InnerValue>holds {0} dear ({1})</Minds_InnerValue>
+  <Minds_InnerValueLow>cares little for {0} ({1})</Minds_InnerValueLow>
+  <Minds_InnerMood>mood at {0}</Minds_InnerMood>
+  <Minds_InnerOpinion>{0} at opinion {1}</Minds_InnerOpinion>
+  <Minds_InnerPassion>a passion for {0}</Minds_InnerPassion>
+  <Minds_InnerGoal>a goal: {0} {1}</Minds_InnerGoal>
+  <Minds_InnerWish>wished: {0}</Minds_InnerWish>
+  <Minds_InnerAnswer>{0} has a grievance to hear out</Minds_InnerAnswer>
+  <Minds_GrievanceMood>mood at {0}</Minds_GrievanceMood>
+  <Minds_GrievanceThought>{0} ({1})</Minds_GrievanceThought>
+  <Minds_DoGrievance>said they will leave within {0} days unless something changes: {1}</Minds_DoGrievance>
+  <Minds_GrievanceSay>I will leave within {0} days unless this changes: {1}</Minds_GrievanceSay>
+  <Minds_GrievanceAnswered>heard out by {0}</Minds_GrievanceAnswered>
+  <Minds_DoGrievanceSettle>chose to stay after all ({0})</Minds_DoGrievanceSettle>
+  <Minds_GrievanceSettledMemory>I chose to stay: {0}.</Minds_GrievanceSettledMemory>
+  <Minds_GrievanceLapsed>{0}'s deadline passed and nothing changed: {1}. They mean to leave.</Minds_GrievanceLapsed>
+  <Minds_GrievanceHeardMemory>{0} came to hear me out about leaving.</Minds_GrievanceHeardMemory>
+  <Minds_DoGrievanceAnswer>went to hear out {0}'s grievance</Minds_DoGrievanceAnswer>
+  <Minds_TabGrievance>Grievance ({0}): {1}; deadline in {2}, answered by {3}</Minds_TabGrievance>
+  <Minds_TabTemperamentShift>Temperament {0} {1}, because: "{2}"</Minds_TabTemperamentShift>
+  <Minds_DoFish>laid out a fishing spot of {0} cells for {1} to bring in about {2} nutrition</Minds_DoFish>
+  <Minds_DoSlaughter>marked {0} for slaughter, {1} nutrition of meat</Minds_DoSlaughter>
+  <Minds_DoLendFish>sent {0} fishing, {1} days short of food before the harvest</Minds_DoLendFish>
+  <Minds_DoLendHunt>sent {0} hunting, {1} days short of food before the harvest</Minds_DoLendHunt>
+  <Minds_ConcernShelterCold>the deadly cold is here and the {0} of us have no heated room to shelter in</Minds_ConcernShelterCold>
+  <Minds_CaptiveDefiance>defiance {0}: {1}; {2}</Minds_CaptiveDefiance>
+  <Minds_CaptiveAgainst>values set against the colony's ({0}, {1})</Minds_CaptiveAgainst>
+  <Minds_CaptiveWith>values close to the colony's ({0}, {1})</Minds_CaptiveWith>
+  <Minds_CaptiveUntreated>no treatment remembered yet ({0})</Minds_CaptiveUntreated>
+  <Minds_CaptiveTreated>thinks the captors {0} ({1}, {2}) from "{3}"</Minds_CaptiveTreated>
+  <Minds_CaptiveValue>{0} {1} ({2})</Minds_CaptiveValue>
+  <Minds_DoCaptiveStance_willing>became willing to join the captors</Minds_DoCaptiveStance_willing>
+  <Minds_DoCaptiveStance_wavering>began to waver about the captors</Minds_DoCaptiveStance_wavering>
+  <Minds_DoCaptiveStance_defiant>set themselves against the captors</Minds_DoCaptiveStance_defiant>
+  <Minds_DoCaptiveHeldOut>held out against {0}: {4} {1} to {2} instead of a drop of {3}</Minds_DoCaptiveHeldOut>
+  <Minds_DoCaptiveSoftened>gave way to {0}: {4} {1} to {2} instead of a drop of {3}</Minds_DoCaptiveSoftened>
+  <Minds_DoCaptive_escape>broke out of the prison</Minds_DoCaptive_escape>
+  <Minds_DoCaptive_rebel>rose up against the masters</Minds_DoCaptive_rebel>
+  <Minds_WardenReason>{0}'s prospect {1} against recruit at {2} and release at {3}; {4}</Minds_WardenReason>
+  <Minds_DoWarden_recruit>chose to recruit {0}</Minds_DoWarden_recruit>
+  <Minds_DoWarden_keep>chose to keep {0} and wear down their resistance</Minds_DoWarden_keep>
+  <Minds_DoWarden_release>chose to release {0}</Minds_DoWarden_release>
+  <Minds_TabCaptive>Captive, {0}: {1}</Minds_TabCaptive>
+  <Minds_TabRegard>Thinks of other factions: {0}</Minds_TabRegard>
+  <Minds_VisitVerdict>the group's verdict {0}, above all that the hosts are {1} ({2}) from "{3}"</Minds_VisitVerdict>
+  <Minds_VisitVerdictNone>the group's verdict {0}, with nothing yet remembered of the hosts</Minds_VisitVerdictNone>
+  <Minds_DoVisitLeft>led the group away from {0} with a verdict of {1}: goodwill {2}, a {3}% gift chance, {4}</Minds_DoVisitLeft>
+  <Minds_VisitGift>and left a gift</Minds_VisitGift>
+  <Minds_VisitNoGift>and no gift</Minds_VisitNoGift>
+  <Minds_AgendaWhy>score {0}, above all {1}; will lose {2}% of the group before giving up</Minds_AgendaWhy>
+  <Minds_AgendaDead>revenge for {0} of their people the colony killed ({1})</Minds_AgendaDead>
+  <Minds_AgendaOwnDead>{0} deaths they saw at the colony's hands</Minds_AgendaOwnDead>
+  <Minds_AgendaRaids>{0} earlier attacks on this colony</Minds_AgendaRaids>
+  <Minds_AgendaCustom>their people's custom</Minds_AgendaCustom>
+  <Minds_AgendaValue>how much they hold {0} ({1})</Minds_AgendaValue>
+  <Minds_DoAgenda_plunder>came to plunder {0}</Minds_DoAgenda_plunder>
+  <Minds_DoAgenda_captives>came to take captives from {0}</Minds_DoAgenda_captives>
+  <Minds_DoAgenda_revenge>came to avenge their dead on {0}</Minds_DoAgenda_revenge>
+  <Minds_DoAgenda_drive_out>came to drive {0} out</Minds_DoAgenda_drive_out>
+  <Minds_AgendaWeigh>{0}: lost {1}% against a price of {2}%{3}; the raid itself was at {4} ({5})</Minds_AgendaWeigh>
+  <Minds_AgendaFell>, the leader before them fell</Minds_AgendaFell>
+  <Minds_DoAgendaChoice_press>chose to press on</Minds_DoAgendaChoice_press>
+  <Minds_DoAgendaChoice_regroup>chose to regroup</Minds_DoAgendaChoice_regroup>
+  <Minds_DoAgendaChoice_call_off>chose to call it off</Minds_DoAgendaChoice_call_off>
+  <Minds_DoVeteranReturn>came back with their people, return {0}</Minds_DoVeteranReturn>
+  <Minds_VeteranWhy>remembers {0} things; thinks of other factions: {1}</Minds_VeteranWhy>
+  <Minds_DepartWhy>the grievance went unanswered past its deadline: {0} ({1} answers, from {2})</Minds_DepartWhy>
+  <Minds_DoDepart>gave up on the colony and set out to leave: {0}</Minds_DoDepart>
+  <Minds_Departed>{0} left the colony for good: {1}</Minds_Departed>
+  <Minds_DoColdShelter>readied a heated cold shelter for {0} with deadly cold in {1} days: {2} walls or doors, {3} roof cells, {4} beds, {5} heat sources, {6} builders on construction</Minds_DoColdShelter>
+  <Minds_DoShedPower>switched off {0} to keep the most needed power running</Minds_DoShedPower>
+  <Minds_DoRestorePower>switched {0} back on now the power holds</Minds_DoRestorePower>
+  <Minds_ShedReason>the power net drew more than it made with nothing stored</Minds_ShedReason>
+  <Minds_DoFitInfirmary>fitted the infirmary with {0} lamps and heat sources</Minds_DoFitInfirmary>
+  <Minds_FitInfirmaryReason>the wounded heal in a clean, lit and warm room</Minds_FitInfirmaryReason>
+  <Minds_DoShelteredCareBed>set aside a sheltered {0} for medical care</Minds_DoShelteredCareBed>
+  <Minds_ShelteredCareBedReason>someone needs medical rest and can reach the sheltered bed</Minds_ShelteredCareBedReason>
+  <Minds_CapacityPlanPower>I am building power for what we plan to run.</Minds_CapacityPlanPower>
+  <Minds_CapacityReasonPower>Our planned load needs {0} more units of power or storage.</Minds_CapacityReasonPower>
+  <Minds_CasualtyTend>tended {0} where they lay, out of a bed</Minds_CasualtyTend>
+  <Minds_CasualtyPulled>left the line to tend {0} where they lay, out of a bed</Minds_CasualtyPulled>
+  <Minds_CasualtyWhy>{0} was down and would bleed out in {1} hours</Minds_CasualtyWhy>
+  <Minds_ThreatGateHold>holding inside, since {0} of {1} fighters could not arm and reach their posts before the raid</Minds_ThreatGateHold>
+  <Minds_DoProductionReview>went over the colony's bills: {0}</Minds_DoProductionReview>
+  <Minds_ProductionWhy>we make only what someone here will wear or use, counting what is worn, stored and already under way</Minds_ProductionWhy>
+  <Minds_BillHeld>paused the {0} bill ({1})</Minds_BillHeld>
+  <Minds_BillResumed>resumed the {0} bill ({1})</Minds_BillResumed>
+  <Minds_BillTrimmed>cut the {0} bill to {1} ({2})</Minds_BillTrimmed>
+  <Minds_BillRemoved>removed the {0} bill ({1})</Minds_BillRemoved>
+  <Minds_BillNeed>{0}: {1} wanted, {2} on hand, {3} under way</Minds_BillNeed>
+  <Minds_BillOwnerGone>the one it was for is gone</Minds_BillOwnerGone>
+  <Minds_BillNobody>nobody here can use it</Minds_BillNobody>
+  <Minds_BillLongHeld>not needed for {0} hours</Minds_BillLongHeld>
+  <Minds_Need_layer>something to cover them</Minds_Need_layer>
+  <Minds_Need_climate>the coming weather</Minds_Need_climate>
+  <Minds_Need_spare>a worn-out piece</Minds_Need_spare>
+  <Minds_Need_protection>protection in a fight</Minds_Need_protection>
+  <Minds_Need_arms>a weapon for an unarmed fighter</Minds_Need_arms>
+  <Minds_Need_stock>stock</Minds_Need_stock>
+  <Minds_Need_trade>trade</Minds_Need_trade>
+  <Minds_DoLabourDay>set the colony's work for the day: first {0}; {1}</Minds_DoLabourDay>
+  <Minds_LabourWhy>what each would cost us per day left undone: {0}</Minds_LabourWhy>
+  <Minds_LabourCraftHeld>making things for small needs waits while food, building, hauling or repairs wait</Minds_LabourCraftHeld>
+  <Minds_LabourHand>{0} takes up {1}</Minds_LabourHand>
+  <Minds_LabourNoHands>everyone already has hands on it</Minds_LabourNoHands>
+  <Minds_LabourItem_shelter>the shelter, {0} days before the cold</Minds_LabourItem_shelter>
+  <Minds_LabourItem_food>food, at {0} of full urgency</Minds_LabourItem_food>
+  <Minds_LabourItem_rot>goods losing {0} silver a day where they lie</Minds_LabourItem_rot>
+  <Minds_LabourItem_haul>{0} things to haul</Minds_LabourItem_haul>
+  <Minds_LabourItem_build>{0} builds waiting</Minds_LabourItem_build>
+  <Minds_LabourItem_repair>{0} repairs</Minds_LabourItem_repair>
+  <Minds_LabourItem_patient>{0} people needing care</Minds_LabourItem_patient>
+  <Minds_LabourItem_craft>{0} things someone needs made</Minds_LabourItem_craft>
+  <Minds_LabourItem_comfort>{0} people without a room of their own</Minds_LabourItem_comfort>
+  <Minds_LabourItem_growth>growing the colony with {0} of our time spare</Minds_LabourItem_growth>
+  <Minds_DoGrowth>took the colony's next step: {0}</Minds_DoGrowth>
+  <Minds_GrowthWhy>shelter, food and care are in hand and {0} of our waking time went idle</Minds_GrowthWhy>
+  <Minds_GrowthStage_private_rooms>a private bedroom</Minds_GrowthStage_private_rooms>
+  <Minds_GrowthStage_projects>finishing {0} waiting builds</Minds_GrowthStage_projects>
+  <Minds_GrowthStage_research>research</Minds_GrowthStage_research>
+  <Minds_DoSettlementPlan>laid out the settlement around the {0} site at {1}, {2}: {3} districts and {4} ruined rooms to take over</Minds_DoSettlementPlan>
+  <Minds_DoSettlementRevise>revised the settlement plan to {0} districts and {1} ruined rooms to take over, since {2}</Minds_DoSettlementRevise>
+  <Minds_SettlementPlanWhy>{0} of {1} layouts were workable; this one walks each of us {2} cells a day, costs {3} work ticks to build and {4} to defend and leaves {5} of room to grow; it {6}</Minds_SettlementPlanWhy>
+  <Minds_SettlementColonists>we went from {0} to {1} people</Minds_SettlementColonists>
+  <Minds_SettlementReview>it was time to look at the plan again</Minds_SettlementReview>
+  <Minds_SettlementOnly>was the only workable site</Minds_SettlementOnly>
+  <Minds_SettlementBeat>beat the {0} site by {1} work ticks</Minds_SettlementBeat>
+  <Minds_District_commons>Commons: kitchen, dining, store</Minds_District_commons>
+  <Minds_District_sleeping>Sleeping quarters</Minds_District_sleeping>
+  <Minds_District_workshop>Workshops</Minds_District_workshop>
+  <Minds_District_medical>Medical</Minds_District_medical>
+  <Minds_District_recreation>Recreation</Minds_District_recreation>
+  <Minds_District_fields>Fields</Minds_District_fields>
+  <Minds_SettlementGrew>the districts grew by {0} rows of cells in all to fit the colony, keeping the rooms already planned</Minds_SettlementGrew>
+  <Minds_DoSettlementLine>We will hold a line of {0} wall cells and {1} gates, closing {2} gaps in the land, with {3} posts behind cover watching the main gate</Minds_DoSettlementLine>
+  <Minds_SettlementLineWhy>{0} ways to close the line were compared and this one needs the fewest walls; rock and ruins already stand in {1} of its cells and {2} cannot take a wall</Minds_SettlementLineWhy>
+  <Minds_DoLinePosts>Ordered {0} {1} as cover for the posts behind the gate at {2},{3}</Minds_DoLinePosts>
+  <Minds_LinePostsWhy>posts come first, {0} to {1} cells inside the gate where raiders must come through</Minds_LinePostsWhy>
+  <Minds_DoLineSegment>Ordered {0} pieces of the line in {1} from {2},{3}, {4} of them gates</Minds_DoLineSegment>
+  <Minds_DoBuildStage>We will finish {0} by day {1}</Minds_DoBuildStage>
+  <Minds_BuildStageWhy>it needs about {0} work ticks and we have been building about {1} a day, with slack for what goes wrong</Minds_BuildStageWhy>
+  <Minds_DoBuildSlip>{0} is late: promised for day {1}, now looks like day {2}</Minds_DoBuildSlip>
+  <Minds_BuildSlipWhy>{0} is held up by {1}</Minds_BuildSlipWhy>
+  <Minds_BuildStage_shelter>a roof and walls over every bed</Minds_BuildStage_shelter>
+  <Minds_BuildStage_commons>the kitchen and the store</Minds_BuildStage_commons>
+  <Minds_BuildStage_bedrooms>a bedroom for each of us</Minds_BuildStage_bedrooms>
+  <Minds_BuildStage_workshop>the workshop</Minds_BuildStage_workshop>
+  <Minds_BuildStage_medical>the hospital</Minds_BuildStage_medical>
+  <Minds_BuildStage_recreation>the recreation room</Minds_BuildStage_recreation>
+  <Minds_BuildStage_defences>the defensive line</Minds_BuildStage_defences>
+  <Minds_DoRestuff>Switched {0} stalled blueprints from {1} to {2}</Minds_DoRestuff>
+  <Minds_RestuffWhy>we hold {1} {0} against the {2} they need, and {4} {3} lies ready</Minds_RestuffWhy>
+  <Minds_LineSegmentWhy>the line goes up nearest first so the outermost walls come last; {0} pieces remain and this stretch starts {1} cells from the core</Minds_LineSegmentWhy>
+  <Minds_StoresKind_perishable>food and perishables</Minds_StoresKind_perishable>
+  <Minds_StoresKind_medicine>medicine and drugs</Minds_StoresKind_medicine>
+  <Minds_StoresKind_gear>weapons and apparel</Minds_StoresKind_gear>
+  <Minds_StoresKind_hazard>explosives and fuel</Minds_StoresKind_hazard>
+  <Minds_StoresKind_materials>materials</Minds_StoresKind_materials>
+  <Minds_StoresKind_chunks>chunks and waste</Minds_StoresKind_chunks>
+  <Minds_StoresLaid>{0} in {1} cells, {2} of them roofed, at {3} priority</Minds_StoresLaid>
+  <Minds_DoStoresLayout>laid out stores for {0}</Minds_DoStoresLayout>
+  <Minds_StoresLayoutWhy>we own {0} stacks, {1} of them lying in the open and losing {2} silver a day</Minds_StoresLayoutWhy>
+  <Minds_DoStoresFollow>had a roof over the stores begun ({0} cells, {1} support walls) and {2} stacks moved under an existing roof until it stands; {3} silver a day is wasting outside, worst {4}</Minds_DoStoresFollow>
+  <Minds_DoStoresBuilt>the roofed store asked for on day {0} for {1}, then losing {2} silver a day, stands: {3} has {4} of {5} cells under a roof on day {6}</Minds_DoStoresBuilt>
+  <Minds_StoresBuiltWhy>the goods that wasted in the open, worst {0}, now have a roof</Minds_StoresBuiltWhy>
+  <Minds_DoStoresHaul>sent {0} stacks losing {1} silver a day to storage at once, first {2}</Minds_DoStoresHaul>
+  <Minds_StoresHaulWhy>{0} stacks wait for a store and lose {1} silver a day</Minds_StoresHaulWhy>
+  <Minds_StoresClaimWhy>{0} and the rest lie on safe colony ground with no reason to stay forbidden</Minds_StoresClaimWhy>
+  <Minds_DoStoresOpen>opened {0}</Minds_DoStoresOpen>
+  <Minds_StoresOpenWhy>{0} is of no use to us until it is opened</Minds_StoresOpenWhy>
+  <Minds_DoStoresWild>wild {0} ate {1} of our food, {2} nutrition worth {3} silver; {4}</Minds_DoStoresWild>
+  <Minds_StoresWildWhy>{0} stacks of our food lay where animals reach them</Minds_StoresWildWhy>
+  <Minds_StoresWildIndoors>moved {0} food stacks indoors behind a door</Minds_StoresWildIndoors>
+  <Minds_StoresWildNoRoom>found no room indoors for the food yet</Minds_StoresWildNoRoom>
+  <Minds_StoresWildHunt>marked {0} for hunting</Minds_StoresWildHunt>
+  <Minds_StoresWildLeft>left {0} alone, since hunting is not safe enough or costs more than the food</Minds_StoresWildLeft>
+  <Minds_AgendaOdds>, at odds of {0} to 1</Minds_AgendaOdds>
+  <Minds_DoAgendaChoice_assault>sent the group in from the staging ground</Minds_DoAgendaChoice_assault>
+  <Minds_DoAgendaChoice_withdraw>ordered the group off the field with what it carried</Minds_DoAgendaChoice_withdraw>
+  <Minds_DoAgendaVeto_flee>kept the group from breaking after its losses</Minds_DoAgendaVeto_flee>
+  <Minds_DoAgendaVeto_steal>forbade looting before the work was done</Minds_DoAgendaVeto_steal>
+  <Minds_DoAgendaVeto_kidnap>forbade carrying anyone off before the work was done</Minds_DoAgendaVeto_kidnap>
+  <Minds_AgendaVetoWhy>{0}; the raid itself was at {1}</Minds_AgendaVetoWhy>
+  <Minds_CustomName_hunt>hunt prey of power {0} or more only in a party of {1} with weapons reaching {2}</Minds_CustomName_hunt>
+  <Minds_CustomName_stores>lay in {0} days of food and {1} wood each before other work in the cold season</Minds_CustomName_stores>
+  <Minds_CustomName_curfew>stay inside the home area while {0} come within {1} cells</Minds_CustomName_curfew>
+  <Minds_CustomName_watch_one>keep someone on watch at night</Minds_CustomName_watch_one>
+  <Minds_CustomName_watch>keep {0} people on watch at night</Minds_CustomName_watch>
+  <Minds_CustomName_wounded_first_one>tend the wounded first whenever someone needs treatment</Minds_CustomName_wounded_first_one>
+  <Minds_CustomName_wounded_first>tend the wounded first when {0} or more people need treatment</Minds_CustomName_wounded_first>
+  <Minds_CustomName_trees>fell no tree within {0} cells of home</Minds_CustomName_trees>
+  <Minds_CustomDanger_manhunter>maddened animals</Minds_CustomDanger_manhunter>
+  <Minds_CustomDanger_predator>predators</Minds_CustomDanger_predator>
+  <Minds_CustomDanger_raid>raiders</Minds_CustomDanger_raid>
+  <Minds_CustomWhy>our custom to {0}, held since {1}, after {2}</Minds_CustomWhy>
+  <Minds_CustomDeferred>{0}, but it waits: our custom to {1} ({2})</Minds_CustomDeferred>
+  <Minds_CustomFavoured>{0}, and our custom to {1} puts it first</Minds_CustomFavoured>
+  <Minds_DoCurfew>called everyone inside: {0} {1} cells from home</Minds_DoCurfew>
+  <Minds_DoCurfewLift>let everyone out again, the {0} are gone</Minds_DoCurfewLift>
+  <Minds_DoWatch>set {0} to sleep from {1}h and keep the night watch</Minds_DoWatch>
+  <Minds_ChronicleKind_custom>Customs</Minds_ChronicleKind_custom>
+  <Minds_CustomEventChronicle>A grave thing happened: {0}.</Minds_CustomEventChronicle>
+  <Minds_CustomEventHuntDeath>{0} died hunting {1}</Minds_CustomEventHuntDeath>
+  <Minds_CustomEventHuntDowned>{0} was struck down hunting {1}</Minds_CustomEventHuntDowned>
+  <Minds_CustomEventAnimalDeath>{0} was killed by {1} {2} cells from home</Minds_CustomEventAnimalDeath>
+  <Minds_CustomEventRaidDeath>{0} was killed by raiders {1} cells from home</Minds_CustomEventRaidDeath>
+  <Minds_CustomEventStarved>{0} starved to death</Minds_CustomEventStarved>
+  <Minds_CustomEventFroze>{0} froze to death</Minds_CustomEventFroze>
+  <Minds_CustomEventBledOut>{0} bled out untended</Minds_CustomEventBledOut>
+  <Minds_PreceptObservation>{0}. It disturbed me.</Minds_PreceptObservation>
+  <Minds_PreceptExperience>{0}. It troubled me because of my beliefs about {1}.</Minds_PreceptExperience>
+  <Minds_CustomEventRescueTended>{1} carried {0} to bed where {2} tended the bleeding wounds</Minds_CustomEventRescueTended>
+  <Minds_CustomEventRescueTendedSamePawn>{1} carried {0} to bed and tended the bleeding wounds</Minds_CustomEventRescueTendedSamePawn>
+  <Minds_RescueWorkMemory>I carried {0} to bed when they could not stand.</Minds_RescueWorkMemory>
+  <Minds_CustomEventHunger>{0} of us have starved for {1} hours</Minds_CustomEventHunger>
+  <Minds_CustomEventFire>fire burned {0} cells inside our home</Minds_CustomEventFire>
+  <Minds_CustomReasonEvent>after {0}</Minds_CustomReasonEvent>
+  <Minds_CustomReasonMemory>remembers: {0}</Minds_CustomReasonMemory>
+  <Minds_CustomReasonValue>values {0}</Minds_CustomReasonValue>
+  <Minds_CustomProposeAdopt>proposed a custom: {0}</Minds_CustomProposeAdopt>
+  <Minds_CustomProposeTighten>proposed to make our custom stricter: from "{0}" to "{1}"</Minds_CustomProposeTighten>
+  <Minds_CustomProposeLoosen>proposed to loosen our custom: from "{0}" to "{1}"</Minds_CustomProposeLoosen>
+  <Minds_CustomProposeDrop>proposed to drop our custom: {0}</Minds_CustomProposeDrop>
+  <Minds_CustomProposeUpbringing>proposed a custom from home: {0}</Minds_CustomProposeUpbringing>
+  <Minds_CustomMootCalled>called everyone to a gathering to hear a proposal: {0}</Minds_CustomMootCalled>
+  <Minds_CustomMeetingCalled>called a meeting to hear a proposal: {0}</Minds_CustomMeetingCalled>
+  <Minds_CustomMootNoHome>set aside because no settlement could hear it</Minds_CustomMootNoHome>
+  <Minds_CustomStoodFor>stood for: {0}</Minds_CustomStoodFor>
+  <Minds_CustomStoodAgainst>stood against: {0}</Minds_CustomStoodAgainst>
+  <Minds_CustomStanceValue>values {0}</Minds_CustomStanceValue>
+  <Minds_CustomStanceOwn>proposed it</Minds_CustomStanceOwn>
+  <Minds_CustomStanceOpinion>opinion of {0} is {1}</Minds_CustomStanceOpinion>
+  <Minds_CustomStanceBelief>believes {0} is {1}</Minds_CustomStanceBelief>
+  <Minds_CustomStanceOverruled>was overruled when it was adopted</Minds_CustomStanceOverruled>
+  <Minds_CustomStanceUnmoved>no strong feeling either way</Minds_CustomStanceUnmoved>
+  <Minds_CustomAmended>The proposal "{0}" failed and was heard again, softened to "{1}".</Minds_CustomAmended>
+  <Minds_CustomByLeader>by the word of {0}, {1} of {2} for</Minds_CustomByLeader>
+  <Minds_CustomByMajority>by majority, {0} of {1} for</Minds_CustomByMajority>
+  <Minds_CustomByConsensus>by seeking consensus, {0} of {1} for</Minds_CustomByConsensus>
+  <Minds_CustomAdopted>announced our new custom: {0}</Minds_CustomAdopted>
+  <Minds_CustomTightened>announced our custom is now stricter: {0}</Minds_CustomTightened>
+  <Minds_CustomLoosened>announced our custom is loosened: {0}</Minds_CustomLoosened>
+  <Minds_CustomDropped>announced we no longer keep the custom</Minds_CustomDropped>
+  <Minds_CustomRejected>announced the moot turned down: {0}</Minds_CustomRejected>
+  <Minds_CustomVerdictWhy>decided {0}, after {1}</Minds_CustomVerdictWhy>
+  <Minds_CustomOverruled>I was overruled at the moot on "{0}", decided {1}.</Minds_CustomOverruled>
+  <Minds_CustomBroke>broke our custom to {0} ({1})</Minds_CustomBroke>
+  <Minds_CustomBreachWhy>values {0} more than the custom</Minds_CustomBreachWhy>
+  <Minds_CustomBreachWhyNone>did not hold to the custom</Minds_CustomBreachWhyNone>
+  <Minds_CustomWitnessed>I saw {0} break our custom to {1}.</Minds_CustomWitnessed>
+  <Minds_CustomWitnessBelief>now thinks {0} is {1}</Minds_CustomWitnessBelief>
+  <Minds_CustomUnanswered>{0} broke our custom to {1} and nobody answered it.</Minds_CustomUnanswered>
+  <Minds_CustomRebuked>rebuked {0} for breaking our custom to {1}</Minds_CustomRebuked>
+  <Minds_CustomBarred>barred {0} from the work for {2} days for breaking our custom to {1}</Minds_CustomBarred>
+  <Minds_CustomRebukedBarred>rebuked {0} and barred them from the work for {2} days for breaking our custom to {1}</Minds_CustomRebukedBarred>
+  <Minds_CustomAnswerWhy>{0}; {1}</Minds_CustomAnswerWhy>
+  <Minds_CustomAnswered>{0} answered me for breaking our custom to {1}.</Minds_CustomAnswered>
+  <Minds_CustomLapsed>let our custom to {0} lapse</Minds_CustomLapsed>
+  <Minds_CustomLapseWhy>broken {0} times, cost us {1} times</Minds_CustomLapseWhy>
+  <Minds_CustomForgotten>The custom to {0} faded away. Nobody remained to teach it.</Minds_CustomForgotten>
+  <Minds_CustomTeacher>Learned from {0}</Minds_CustomTeacher>
+  <Minds_CustomTeacherDated>Learned from {0} on {1}</Minds_CustomTeacherDated>
+  <Minds_TabCustomTeacherParent>{0} (parent)</Minds_TabCustomTeacherParent>
+  <Minds_CustomLearned>learned from {1} to {0}</Minds_CustomLearned>
+  <Minds_CustomLearnedWhy>learned from the people around them over {0} hours</Minds_CustomLearnedWhy>
+  <Minds_CustomEventUpbringing>{0} was raised under {1} in {2}</Minds_CustomEventUpbringing>
+  <Minds_CustomHoldFirm>holds it firmly</Minds_CustomHoldFirm>
+  <Minds_CustomHoldHolds>holds it</Minds_CustomHoldHolds>
+  <Minds_CustomHoldLearning>is still learning it</Minds_CustomHoldLearning>
+  <Minds_CustomHoldNot>does not hold it</Minds_CustomHoldNot>
+  <Minds_CustomOverruledShort>overruled</Minds_CustomOverruledShort>
+  <Minds_TabCustoms>Customs</Minds_TabCustoms>
+  <Minds_TabCustomsLegend>Customs of the colony and how firmly this person holds them (hold, custom strength).</Minds_TabCustomsLegend>
+  <Minds_TabCustomLine>{0}: {1} ({2}, strength {3})</Minds_TabCustomLine>
+  <Minds_TabCustomRaised>Raised to {0} (strength {1})</Minds_TabCustomRaised>
+  <Minds_TabCustomHistory>Customs history</Minds_TabCustomHistory>
+  <Minds_TabCustomTaught>Taught {0} to {1}.</Minds_TabCustomTaught>
+  <Minds_TabCustomLearned>Learned {0} from {1}.</Minds_TabCustomLearned>
+  <Minds_TabCustomHistoryLapsed>The colony custom lapsed on {0}.</Minds_TabCustomHistoryLapsed>
+  <Minds_TabCustomHistoryLapsedUndated>The colony custom has lapsed.</Minds_TabCustomHistoryLapsedUndated>
+  <Minds_TabCustomHistoryMore>See the colony's Customs window for {0} more recorded handoffs.</Minds_TabCustomHistoryMore>
+  <Minds_CustomHistoryTopic_hunt>the colony's hunting custom</Minds_CustomHistoryTopic_hunt>
+  <Minds_CustomHistoryTopic_stores>the custom of laying in winter stores</Minds_CustomHistoryTopic_stores>
+  <Minds_CustomHistoryTopic_curfew>the colony's curfew</Minds_CustomHistoryTopic_curfew>
+  <Minds_CustomHistoryTopic_watch>the night watch</Minds_CustomHistoryTopic_watch>
+  <Minds_CustomHistoryTopic_wounded_first>the custom of tending the wounded first</Minds_CustomHistoryTopic_wounded_first>
+  <Minds_CustomHistoryTopic_trees>the custom of sparing trees near home</Minds_CustomHistoryTopic_trees>
+  <Minds_ChronicleCustoms>Customs</Minds_ChronicleCustoms>
+  <Minds_CustomsTitle>Customs of the colony</Minds_CustomsTitle>
+  <Minds_CustomsNone>The colony keeps no customs yet and nobody has proposed one.</Minds_CustomsNone>
+  <Minds_CustomsActive>kept</Minds_CustomsActive>
+  <Minds_CustomsLapsedState>lapsed {0}</Minds_CustomsLapsedState>
+  <Minds_CustomsLine>{0}: {1}, strength {2}</Minds_CustomsLine>
+  <Minds_CustomsOrigin>Adopted {0}. Proposed by {1} and decided {2}.</Minds_CustomsOrigin>
+  <Minds_CustomsOriginReason>It was proposed {0}.</Minds_CustomsOriginReason>
+  <Minds_CustomsLapseForgotten>Nobody who still kept the custom remained to pass it on.</Minds_CustomsLapseForgotten>
+  <Minds_CustomsLapseWeakened>The custom weakened over time.</Minds_CustomsLapseWeakened>
+  <Minds_CustomsLapseDropped>The colony decided to set the custom aside.</Minds_CustomsLapseDropped>
+  <Minds_CustomsLapseUnknown>The reason it lapsed was not recorded.</Minds_CustomsLapseUnknown>
+  <Minds_CustomsStance>  {0} stood {1}: {2}</Minds_CustomsStance>
+  <Minds_CustomsFor>for</Minds_CustomsFor>
+  <Minds_CustomsAgainst>against</Minds_CustomsAgainst>
+  <Minds_CustomsKept>Holders {0}  ·  Decisions affected {1}  ·  Breaches {2}  ·  Costs incurred {3}</Minds_CustomsKept>
+  <Minds_CustomsStaged>Introduced in a test scenario on {0}.</Minds_CustomsStaged>
+  <Minds_CustomsTeachingHistory>How it was passed on</Minds_CustomsTeachingHistory>
+  <Minds_CustomsTeachingsOmitted>Earlier handoffs omitted ({0})</Minds_CustomsTeachingsOmitted>
+  <Minds_CustomsUnknownPerson>someone whose name is unrecorded</Minds_CustomsUnknownPerson>
+  <Minds_CustomsTaught>{0} learned from {1}.</Minds_CustomsTaught>
+  <Minds_CustomsDated>{0}   {1}</Minds_CustomsDated>
+  <Minds_CustomsProposal>{0} {1}: {2}, {3}</Minds_CustomsProposal>
+  <Minds_CustomsProposalState_pending>waiting for a moot</Minds_CustomsProposalState_pending>
+  <Minds_CustomsProposalState_heard>being heard</Minds_CustomsProposalState_heard>
+  <Minds_CustomsProposalState_carried>carried</Minds_CustomsProposalState_carried>
+  <Minds_CustomsProposalState_amended>carried softened</Minds_CustomsProposalState_amended>
+  <Minds_CustomsProposalState_rejected>turned down</Minds_CustomsProposalState_rejected>
+  <Minds_CustomAnAnimal>an animal</Minds_CustomAnAnimal>
+  <Minds_Inbox_child_remains_free>Kept the child in the colony as a free resident.</Minds_Inbox_child_remains_free>
+  <Minds_Inbox_growth_chosen>Chose from the child's available interests and traits.</Minds_Inbox_growth_chosen>
+  <Minds_Inbox_baby_named>Settled on the baby's name.</Minds_Inbox_baby_named>
+  <Minds_Inbox_joiner_welcomed>Welcomed a new resident.</Minds_Inbox_joiner_welcomed>
+  <Minds_Inbox_joiner_declined>Declined to take in a new resident while food was short.</Minds_Inbox_joiner_declined>
+  <Minds_Inbox_visitors_welcomed>Invited the visitors to stay.</Minds_Inbox_visitors_welcomed>
+  <Minds_Inbox_approaching_group_admitted>Signaled the approaching group to enter.</Minds_Inbox_approaching_group_admitted>
+  <Minds_Inbox_visitors_declined>Declined the visitors' request while food was short.</Minds_Inbox_visitors_declined>
+  <Minds_Inbox_ransom_paid>Paid the ransom to bring a resident home.</Minds_Inbox_ransom_paid>
+  <Minds_Inbox_reward_nominee>Chose a resident to receive the quest reward.</Minds_Inbox_reward_nominee>
 </LanguageData>

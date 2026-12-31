@@ -227,12 +227,28 @@ internal static class SpectatorPacing
             def = LetterDefOf.NeutralEvent,
             ID = Find.UniqueIDsManager.GetNextLetterID(),
             Window = window,
+            Acknowledgement = IsAcknowledgement(window),
+            Approach = ApproachingGroups.Take(window),
         };
         letter.Label = "Minds_DeferredDialogLabel".Translate(title);
         letter.Text = body.NullOrEmpty() ? "Minds_DeferredDialogText".Translate() : "Minds_DeferredDialogText".Translate() + "\n\n" + body;
         Find.LetterStack.ReceiveLetter(letter, playSound: false);
         Deferred.Add(window.GetType().Name);
         Count("windows_deferred");
+    }
+
+    private static bool IsAcknowledgement(Window window)
+    {
+        if (window.GetType() == typeof(Dialog_MessageBox) && window is Dialog_MessageBox box)
+        {
+            return !box.buttonADestructive && box.buttonAAction == null && box.buttonBAction == null
+                && box.buttonCAction == null && box.acceptAction == null && box.cancelAction == null
+                && box.buttonBText.NullOrEmpty() && box.buttonCText.NullOrEmpty();
+        }
+        if (window.GetType() != typeof(Dialog_NodeTree) || window is not Dialog_NodeTree tree || tree.closeAction != null)
+            return false;
+        var options = NodeOf(tree)?.options;
+        return options?.Count == 1 && options[0] is { disabled: false, action: null, link: null, linkLateBind: null, resolveTree: true };
     }
 
     private static string Title(Window window)
@@ -265,6 +281,14 @@ internal static class SpectatorPacing
 public class DeferredWindowLetter : StandardLetter
 {
     internal Window Window;
+    internal bool Acknowledgement;
+    internal ApproachingGroups.Request Approach;
+
+    public override void ExposeData()
+    {
+        base.ExposeData();
+        Scribe_Values.Look(ref Acknowledgement, "mindsAcknowledgement");
+    }
 
     public override void OpenLetter()
     {

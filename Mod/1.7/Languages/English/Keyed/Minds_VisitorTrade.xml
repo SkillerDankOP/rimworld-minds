@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <Minds_VisitorTradeDone>Traded {0} corn for {1} {2} with {3}</Minds_VisitorTradeDone>
+  <Minds_VisitorTradeWhy>The medicine store was low. We kept at least {0} days of corn ({1} units) and got {2} silver in change.</Minds_VisitorTradeWhy>
+</LanguageData>

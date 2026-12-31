@@ -11,23 +11,6 @@ using WaylithMinds.Narrative;
 
 namespace WaylithMinds.Colony;
 
-internal interface ICapacityDomain
-{
-    string Key { get; }
-    CapacityObservation Observe(ColonyMindComponent state, int now);
-    List<CapacityProposal> Propose(ColonyMindComponent state, Pawn actor, CapacityObservation observed);
-    bool Step(ColonyMindComponent state, CapacityExecution run, CapacityNode node, int now);
-    bool Used(ColonyMindComponent state, CapacityExecution run, CapacityObservation observed);
-    void Cancel(ColonyMindComponent state, CapacityExecution run);
-    IEnumerable<WorkTypeDef> WorkNeeded(CapacityExecution run);
-    int BaselineUnits(ColonyMindComponent state, CapacityProposal proposal);
-    int Timeout => CapacityContract.Current.TimeoutTicks;
-    bool Urgent(CapacityExecution run) => false;
-    IEnumerable<int[]> Occupies(CapacityProposal proposal) => Enumerable.Empty<int[]>();
-    IEnumerable<int> Binds(CapacityProposal proposal) => CapacityPlanner.Bound(proposal, true);
-    IEnumerable<string> Measures(CapacityProposal proposal) => CapacityPlanner.Measured(proposal);
-}
-
 internal sealed class StorageCapacity : ICapacityDomain
 {
     public string Key => "storage";
@@ -163,22 +146,22 @@ internal sealed class StorageCapacity : ICapacityDomain
     private static Dictionary<int, float> ShelterTargets(Map map, int now)
     {
         float least = PlannerWeights.Storage.ShelterMinLoss;
-        return Shelter.Census(map, now).Rows.Where(r => r.Avoidable >= least).ToDictionary(r => r.Thing.thingIDNumber, r => r.Avoidable);
+        return Shelter.Census(map, now).Rows.Where(r => r.WearSaving >= least && StoreUtility.CurrentStoragePriorityOf(r.Thing) < StoragePriority.Critical)
+            .ToDictionary(r => r.Thing.thingIDNumber, r => r.WearSaving);
     }
 
     private static bool Shelters(Thing thing, Map map, IntVec3 cell, SlotGroup group)
     {
         if (!Shelter.Protects(thing, map, cell, false, PlannerWeights.Storage.ShelterCut)) return false;
-        SlotGroup current = StoreUtility.GetSlotGroup(thing);
-        return current == null || group.Settings.Priority > current.Settings.Priority;
+        return group.Settings.Priority > StoreUtility.CurrentStoragePriorityOf(thing);
     }
 
     internal static StoragePriority ShelterPriority(Map map, IEnumerable<CapacityTarget> targets)
     {
         StoragePriority highest = StoragePriority.Normal - 1;
         foreach (CapacityTarget target in targets.Where(t => t.Value.HasValue))
-            if (CapabilityPlanner.FindThing(map, target.Thing) is Thing thing && StoreUtility.GetSlotGroup(thing) is SlotGroup group && group.Settings.Priority > highest)
-                highest = group.Settings.Priority;
+            if (CapabilityPlanner.FindThing(map, target.Thing) is Thing thing)
+                highest = (StoragePriority)Math.Max((int)highest, (int)StoreUtility.CurrentStoragePriorityOf(thing));
         return (StoragePriority)Math.Min((int)StoragePriority.Critical, Math.Max((int)StoragePriority.Normal, (int)highest + 1));
     }
 
@@ -190,7 +173,11 @@ internal sealed class StorageCapacity : ICapacityDomain
         if (worst == null) return null;
         Func<IntVec3, bool> held = SupplyPlanner.HostileGround(state.map);
         List<Thing> claimed = wasting.Select(r => r.Thing).Where(t => t.Spawned && t.IsForbidden(Faction.OfPlayer) && !held(t.Position)).ToList();
-        foreach (Thing thing in claimed) thing.SetForbidden(false, false);
+        claimed.RemoveAll(t => !SupplyPlanner.TryReclaim(t));
+        string claim = claimed.Count > 0 ? "Minds_DoClaim".Translate(claimed.Count).Resolve() : null;
+        string followed = StoresFollow.Protect(state, now);
+        if (followed != null) return claim == null ? followed : followed + "; " + claim;
+        if (StoresComponent.For(state.map)?.askTick >= 0) return claim;
         if (CapacityPlanner.Active(state).Any(e => e.attempt.Capacity.Proposal.Domain == "storage")) return claimed.Count > 0 ? "Minds_DoClaim".Translate(claimed.Count).Resolve() : null;
         state.capacityState.NextScan = Math.Min(state.capacityState.NextScan, now);
         state.capacityState.DeficitSince["storage"] = Math.Min(state.capacityState.DeficitSince.GetValueOrDefault("storage", now), now - Limits.PersistenceTicks);
@@ -241,7 +228,7 @@ internal sealed class StorageCapacity : ICapacityDomain
             || !cell.Standable(map) || cell.GetTerrain(map).IsWater || cell.GetEdifice(map) != null
             || (!building && cell.GetFirstItem(map) != null)
             || cell.GetThingList(map).Any(t => t is Blueprint or Frame or Plant) || cell.IsForbidden(worker)
-            || BuildPlanner.Reserved(cell, state) || BuildPlanner.InteractionCells(map).Contains(cell) || CapacityPlanner.CellClaimed(state, cell, run)
+            || !SiteSearch.Free(state, cell, run) || SiteSearch.InteractionCells(map).Contains(cell)
             || !worker.CanReach(cell, PathEndMode.OnCell, Danger.Some)) return false;
         Zone zone = cell.GetZone(map);
         if (zone != null && (!building || zone is not Zone_Stockpile stockpile || !Owned(state, stockpile))) return false;
@@ -276,7 +263,7 @@ internal sealed class StorageCapacity : ICapacityDomain
         List<Thing> sheltered = targets.Where(t => t.Value.HasValue).Select(t => CapabilityPlanner.FindThing(map, t.Thing)).Where(t => t != null).ToList();
         float cut = PlannerWeights.Storage.ShelterCut;
         bool Guards(IntVec3 cell, bool shelf) => sheltered.All(t => Shelter.Protects(t, map, cell, shelf, cut));
-        List<IntVec3> sites = GenRadial.RadialCellsAround(anchor, Limits.SiteRadius, true).Take(Limits.MaxSiteChecks)
+        List<IntVec3> sites = SiteSearch.Radial(map, anchor, Limits.SiteRadius, Limits.MaxSiteChecks)
             .Where(c => BasicCell(state, actor, c, false) && Guards(c, false)).OrderByDescending(c => c.Roofed(map)).ThenBy(c => SitePlan.StorageRank(map, c)).ThenBy(c => c.DistanceToSquared(anchor)).ToList();
         float scarcity = 1f + Limits.ScarcityWeight * observed.Deficit / Math.Max(1, sites.Count);
         foreach (Zone_Stockpile zone in map.zoneManager.AllZones.OfType<Zone_Stockpile>().Where(z => Owned(state, z)))
@@ -317,7 +304,7 @@ internal sealed class StorageCapacity : ICapacityDomain
         int sourceBudget = Limits.MaxSourceChecks;
         List<IntVec3> ranked = null;
         var sourceCache = new Dictionary<(string, int), CapacityProposal>();
-        var harvestProducts = GenRadial.RadialCellsAround(anchor, Limits.SiteRadius, true).Take(Limits.MaxSiteChecks).Where(c => c.InBounds(map))
+        var harvestProducts = SiteSearch.Radial(map, anchor, Limits.SiteRadius, Limits.MaxSiteChecks)
             .SelectMany(c => c.GetThingList(map)).OfType<Plant>()
             .Where(p => p.HarvestableNow && p.def.plant.harvestedThingDef != null && gatherers.Any(b => CapabilityDiscovery.Access(b, p) == null))
             .Select(p => p.def.plant.harvestedThingDef).ToHashSet();
@@ -355,28 +342,25 @@ internal sealed class StorageCapacity : ICapacityDomain
                 }
                 if (offer.Blocker != null) { why ??= offer.Blocker; continue; }
                 bool found = false;
-                ranked ??= SitePlan.Order(map, SiteLedger.Storage, GenRadial.RadialCellsAround(anchor, Limits.SiteRadius, true).Take(Limits.MaxSiteChecks)).ToList();
-                foreach (IntVec3 cell in ranked)
+                ranked ??= SitePlan.Order(map, SiteLedger.Storage, SiteSearch.Radial(map, anchor, Limits.SiteRadius, Limits.MaxSiteChecks)).ToList();
+                foreach ((IntVec3 cell, Rot4 rotation, CellRect rect, _) in SiteSearch.Footprints(map, ranked, def,
+                    def.rotatable ? new[] { Rot4.North, Rot4.East } : new[] { Rot4.North },
+                    r => builders.Any(builder => r.Cells.All(c => BasicCell(state, builder, c, true))) && r.Cells.All(c => Guards(c, def.building.preventDeteriorationOnTop)),
+                    stuff: stuff))
                 {
-                    foreach (Rot4 rotation in def.rotatable ? new[] { Rot4.North, Rot4.East } : new[] { Rot4.North })
-                    {
-                        List<IntVec3> occupied = GenAdj.OccupiedRect(cell, rotation, def.size).Cells.ToList();
-                        if (!builders.Any(builder => occupied.All(c => BasicCell(state, builder, c, true))) || !occupied.All(c => Guards(c, def.building.preventDeteriorationOnTop))
-                            || !GenConstruct.CanPlaceBlueprintAt(def, cell, rotation, map, stuffDef: stuff).Accepted) continue;
-                        offer.Cells = occupied.Select(c => new[] { c.x, c.z }).ToList();
-                        int existing = occupied.Count(c => c.GetSlotGroup(map) != null);
-                        offer.Gain = Math.Min(observed.Deficit, occupied.Count * def.building.maxItemsInCell - existing);
-                        offer.Cost += requirements.Sum(c => c.count) * Limits.MaterialCost
-                            + def.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) / Limits.EffortScaleTicks
-                            + (occupied.Count - existing) * Limits.LandCost * scarcity + cell.DistanceTo(anchor) * Limits.TravelCost;
-                        offer.Nodes.Add(new() { Id = "construct", Action = "construct", Product = def.defName, Stuff = stuff?.defName,
-                            Cell = new[] { cell.x, cell.z }, Rotation = rotation.AsInt, Requires = offer.Nodes.Select(n => n.Id).ToList() });
-                        offer.Nodes.Add(new() { Id = "use", Action = "use", Requires = new() { "construct" } });
-                        result.Add(offer);
-                        found = true;
-                        break;
-                    }
-                    if (found) break;
+                    List<IntVec3> occupied = rect.Cells.ToList();
+                    offer.Cells = occupied.Select(c => new[] { c.x, c.z }).ToList();
+                    int existing = occupied.Count(c => c.GetSlotGroup(map) != null);
+                    offer.Gain = Math.Min(observed.Deficit, occupied.Count * def.building.maxItemsInCell - existing);
+                    offer.Cost += requirements.Sum(c => c.count) * Limits.MaterialCost
+                        + def.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) / Limits.EffortScaleTicks
+                        + (occupied.Count - existing) * Limits.LandCost * scarcity + cell.DistanceTo(anchor) * Limits.TravelCost;
+                    offer.Nodes.Add(new() { Id = "construct", Action = "construct", Product = def.defName, Stuff = stuff?.defName,
+                        Cell = new[] { cell.x, cell.z }, Rotation = rotation.AsInt, Requires = offer.Nodes.Select(n => n.Id).ToList() });
+                    offer.Nodes.Add(new() { Id = "use", Action = "use", Requires = new() { "construct" } });
+                    result.Add(offer);
+                    found = true;
+                    break;
                 }
                 if (!found) why ??= "no_site";
             }
@@ -426,20 +410,18 @@ internal sealed class StorageCapacity : ICapacityDomain
             if (run.Proposal.Action == "configure")
             {
                 if (zone == null || !cells.All(c => zone.ContainsCell(c) && c.GetItemCount(map) == 0)) return false;
-                foreach (string item in run.Proposal.Targets.Select(t => t.Def).Distinct()) zone.settings.filter.SetAllow(DefDatabase<ThingDef>.GetNamed(item), true);
+                ZoneService.Allow(zone.settings, run.Proposal.Targets.Select(t => t.Def).Distinct().Select(d => DefDatabase<ThingDef>.GetNamed(d)), false);
                 Raise(map, run, zone.settings);
                 Bind(state, run, zone, "zone", zone.ID);
                 return true;
             }
             if (!cells.All(c => BasicCell(state, actor, c, false, run))) return false;
+            IEnumerable<ThingDef> allowed = run.Proposal.Targets.Select(t => t.Def).Distinct().Select(d => DefDatabase<ThingDef>.GetNamed(d)).ToList();
             if (zone == null)
-            {
-                zone = new Zone_Stockpile(StorageSettingsPreset.DefaultStockpile, map.zoneManager);
-                map.zoneManager.RegisterZone(zone);
-                zone.settings.filter.SetDisallowAll();
-                foreach (string def in run.Proposal.Targets.Select(t => t.Def).Distinct()) zone.settings.filter.SetAllow(DefDatabase<ThingDef>.GetNamed(def), true);
-            }
-            foreach (IntVec3 cell in cells) zone.AddCell(cell);
+                zone = ZoneService.Stockpile(state, StorageSettingsPreset.DefaultStockpile, cells, s => ZoneService.Allow(s, allowed, true), Key, IntVec3.Invalid,
+                    CapacityPlanner.ActorOf(state, run), now);
+            else ZoneService.Grow(zone, cells);
+            if (zone == null) return false;
             Raise(map, run, zone.settings);
             Bind(state, run, zone, "zone", zone.ID);
             return true;
@@ -476,11 +458,7 @@ internal sealed class StorageCapacity : ICapacityDomain
             Dictionary<ThingDef, int> committed = PendingMaterials(map);
             if (costs.Any(c => materials.Where(t => t.def == c.thingDef).Sum(t => t.stackCount) - committed.GetValueOrDefault(c.thingDef)
                 - CapacityPlanner.StockClaimed(state, c.thingDef, run) < c.count)) return false;
-            if (!GenConstruct.CanPlaceBlueprintAt(def, cell, new Rot4(node.Rotation), map, stuffDef: stuff).Accepted) return false;
-            if (def.passability == Traversability.Impassable && !BuildPlanner.KeepsReach(map, GenAdj.OccupiedRect(cell, new Rot4(node.Rotation), def.size))) return false;
-            Blueprint_Build blueprint = GenConstruct.PlaceBlueprintForBuild(def, cell, map, new Rot4(node.Rotation), Faction.OfPlayer, stuff);
-            run.Bind(blueprint.thingIDNumber);
-            run.Construction = blueprint.thingIDNumber;
+            if (BuildService.Place(state, def, stuff, cell, new Rot4(node.Rotation), Key, CapacityPlanner.ActorOf(state, run), now, run) == null) return false;
             foreach (ThingDefCountClass cost in costs)
             {
                 int left = cost.count;
@@ -510,8 +488,7 @@ internal sealed class StorageCapacity : ICapacityDomain
     internal static void BindBuilt(ColonyMindComponent state, CapacityExecution run, Building_Storage building)
     {
         if (!CapacityPlanner.MatchesConstruction(run, building)) return;
-        building.GetStoreSettings().filter.SetDisallowAll();
-        foreach (string item in run.Proposal.Targets.Select(t => t.Def).Distinct()) building.GetStoreSettings().filter.SetAllow(DefDatabase<ThingDef>.GetNamed(item), true);
+        ZoneService.Allow(building.GetStoreSettings(), run.Proposal.Targets.Select(t => t.Def).Distinct().Select(d => DefDatabase<ThingDef>.GetNamed(d)), true);
         Raise(state.map, run, building.GetStoreSettings());
         Bind(state, run, building, "building", building.thingIDNumber);
     }
@@ -526,13 +503,14 @@ internal sealed class StorageCapacity : ICapacityDomain
     private static List<ThingDefCountClass> Costs(ThingDef def, ThingDef stuff) => def.CostListAdjusted(stuff, false)
         .GroupBy(c => c.thingDef).Select(g => new ThingDefCountClass(g.Key, g.Sum(c => c.count))).ToList();
 
-    private static Dictionary<ThingDef, int> PendingMaterials(Map map)
+    internal static Dictionary<ThingDef, int> PendingMaterials(Map map)
     {
         var result = new Dictionary<ThingDef, int>();
+        IReadOnlySet<int> paused = ConstructionCommitments.Paused(ColonyMindComponent.For(map), Find.TickManager.TicksGame);
         foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Blueprint)
             .Concat(map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingFrame)).Where(t => t.Faction == Faction.OfPlayer))
         {
-            if (thing is not IConstructible constructible) continue;
+            if (thing is Blueprint_Install || thing is not IConstructible constructible || paused.Contains(thing.thingIDNumber)) continue;
             foreach (ThingDef def in constructible.TotalMaterialCost().Select(c => c.thingDef).Distinct())
                 result[def] = result.GetValueOrDefault(def) + Math.Max(0, constructible.ThingCountNeeded(def));
         }

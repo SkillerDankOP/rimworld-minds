@@ -29,11 +29,9 @@ internal static class SpotPlacement
             }
         }
         string near = "Minds_NearColony".Translate().Resolve();
-        int count = GenRadial.NumCellsInRadius(PlannerWeights.Build.SearchRadius);
-        for (int i = 0; i < count; i++)
+        foreach (IntVec3 cell in SiteSearch.Radial(map, SettlementPlanner.Anchor(map, RoomPlanner.Hospital, anchor), PlannerWeights.Build.SearchRadius))
         {
-            IntVec3 cell = anchor + GenRadial.RadialPattern[i];
-            if (cell.InBounds(map) && !cell.Fogged(map) && map.zoneManager.ZoneAt(cell) == null
+            if (!cell.Fogged(map) && map.zoneManager.ZoneAt(cell) == null
                 && !GenAdj.OccupiedRect(cell, Rot4.North, def.size).Cells.Any(c => slots.Contains(c) || state.rooms.Any(room => room.rect.ExpandedBy(1).Contains(c))))
             {
                 yield return (cell, Rot4.North, near);

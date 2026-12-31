@@ -84,6 +84,8 @@ public class StorytellerModeComponent : GameComponent
     {
     }
 
+    public override void GameComponentTick() => ColonyInbox.Tick();
+
     public override void LoadedGame()
     {
         if (!Compat.Refusal.Blocked)

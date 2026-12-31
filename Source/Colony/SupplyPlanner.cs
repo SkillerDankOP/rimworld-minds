@@ -17,7 +17,8 @@ internal static class SupplyPlanner
         Func<IntVec3, bool> held = HostileGround(map);
         foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.HaulableEver))
         {
-            if (!thing.Spawned || thing is Corpse || thing.def.category != ThingCategory.Item || !thing.IsForbidden(Faction.OfPlayer))
+            if (!thing.Spawned || thing is Corpse || thing.def.category != ThingCategory.Item
+                || !thing.IsForbidden(Faction.OfPlayer) || PlayerForbiddance.Protected(thing))
             {
                 continue;
             }
@@ -69,58 +70,14 @@ internal static class SupplyPlanner
 
     internal static int Claim(Map map, IntVec3 anchor, bool anyFood)
     {
-        List<Thing> claimable = Claimable(map, anchor, anyFood);
-        foreach (Thing thing in claimable)
-        {
-            thing.SetForbidden(false, false);
-        }
-        return claimable.Count;
+        return Claimable(map, anchor, anyFood).Count(TryReclaim);
     }
 
-    internal static (int bills, string label) Craft(Map map, ColonyNeeds needs, Pawn crafter, ColonyMindComponent state)
+    internal static bool TryReclaim(Thing thing)
     {
-        if (needs.MedicineShortfall <= 0)
-        {
-            return (0, null);
-        }
-        List<Building_WorkTable> benches = map.listerBuildings.AllBuildingsColonistOfClass<Building_WorkTable>()
-            .Where(table => table.Faction == Faction.OfPlayer && table.billStack != null).ToList();
-        if (benches.Count == 0)
-        {
-            return (0, null);
-        }
-        RecipeDef medicine = MedicineRecipe(benches, needs);
-        if (medicine != null)
-        {
-            return Bill(benches, medicine, needs.MedicineShortfall, crafter, state);
-        }
-        return (0, null);
-    }
-
-    private static RecipeDef MedicineRecipe(List<Building_WorkTable> benches, ColonyNeeds needs)
-    {
-        return DefDatabase<RecipeDef>.AllDefsListForReading
-            .Where(recipe => recipe.ProducedThingDef?.IsMedicine == true && Fits(recipe, benches, needs))
-            .OrderBy(recipe => recipe.ProducedThingDef.defName, StringComparer.Ordinal).FirstOrDefault();
-    }
-
-    private static bool Fits(RecipeDef recipe, List<Building_WorkTable> benches, ColonyNeeds needs)
-    {
-        return recipe.AvailableNow && recipe.ingredients.Count > 0
-            && recipe.ingredients.All(ingredient => ingredient.filter.AnyAllowedDef != null && needs.Available(ingredient.filter.AnyAllowedDef) > 0)
-            && benches.Any(table => recipe.AvailableOnNow(table) && !table.billStack.Bills.Any(bill => bill.recipe == recipe));
-    }
-
-    private static (int bills, string label) Bill(List<Building_WorkTable> benches, RecipeDef recipe, int target, Pawn crafter, ColonyMindComponent state)
-    {
-        Building_WorkTable table = benches.FirstOrDefault(candidate => recipe.AvailableOnNow(candidate)
-            && !candidate.billStack.Bills.Any(bill => bill.recipe == recipe));
-        if (table == null)
-        {
-            return (0, null);
-        }
-        RoomPlanner.Ensure(table, recipe, BillRepeatModeDefOf.TargetCount, Math.Max(1, target), Math.Max(1, target), true, false, Concerns.Craft, crafter, state, out bool made);
-        return made ? (1, recipe.ProducedThingDef.label) : (0, null);
+        if (thing == null || thing.Destroyed || !thing.IsForbidden(Faction.OfPlayer) || PlayerForbiddance.Protected(thing)) return false;
+        thing.SetForbidden(false, false);
+        return !thing.IsForbidden(Faction.OfPlayer);
     }
 
     internal static Thing ArmSelf(Pawn pawn)
@@ -144,65 +101,123 @@ internal static class SupplyPlanner
         return verb != null && verb.HarmsHealth() && !verb.UsesExplosiveProjectiles();
     }
 
-    internal static int PendingWood(Map map, IntVec3 anchor)
+    internal sealed record ChopPlan(List<Plant> Trees, Pawn Cutter, bool Routed, int Spared, float Price, float Gain, int Pending);
+
+    internal static int PendingWood(Map map, List<Pawn> colonists)
     {
-        int pending = 0;
-        foreach (Designation designation in map.designationManager.SpawnedDesignationsOfDef(DesignationDefOf.HarvestPlant).Concat(map.designationManager.SpawnedDesignationsOfDef(DesignationDefOf.CutPlant)))
-        {
-            if (designation.target.Thing is Plant tree && tree.def.plant.IsTree && tree.def.plant.harvestedThingDef == ThingDefOf.WoodLog)
-            {
-                pending += tree.YieldNow();
-            }
-        }
-        return pending;
+        HashSet<Thing> queued = Queued(colonists);
+        return WoodTrees(map).Where(tree => Marked(map, tree) || queued.Contains(tree)).Sum(tree => tree.YieldNow());
     }
 
-    internal static bool WoodSource(Map map)
+    internal static bool WoodSource(Map map, IntVec3 anchor, List<Pawn> colonists, int wood, int wanted)
     {
-        foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Plant))
-        {
-            if (thing is Plant tree && tree.def.plant.IsTree && tree.def.plant.harvestedThingDef == ThingDefOf.WoodLog
-                && !tree.Position.Fogged(map) && !tree.DestroyedOrNull() && !tree.IsForbidden(Faction.OfPlayer) && tree.YieldNow() > 0)
-            {
-                return true;
-            }
-        }
-        return false;
+        return PlanChop(map, anchor, colonists, wood, wanted).Trees.Count > 0;
     }
 
-    internal static int Chop(Map map, IntVec3 anchor, int wood)
+    internal static ChopPlan PlanChop(Map map, IntVec3 anchor, List<Pawn> colonists, int wood, int wanted)
     {
-        float radius = PlannerWeights.Build.RoomSearchRadius;
+        HashSet<Thing> queued = Queued(colonists);
         int pending = 0;
+        int pendingTrees = 0;
         var candidates = new List<Plant>();
-        foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Plant))
+        foreach (Plant tree in WoodTrees(map))
         {
-            if (thing is not Plant tree || !tree.def.plant.IsTree || tree.def.plant.harvestedThingDef != ThingDefOf.WoodLog || tree.Position.Fogged(map) || tree.IsForbidden(Faction.OfPlayer))
-            {
-                continue;
-            }
-            if (map.designationManager.DesignationOn(tree, DesignationDefOf.HarvestPlant) != null || map.designationManager.DesignationOn(tree, DesignationDefOf.CutPlant) != null)
+            if (Marked(map, tree) || queued.Contains(tree))
             {
                 pending += tree.YieldNow();
+                pendingTrees++;
             }
             else if (tree.YieldNow() > 0)
             {
                 candidates.Add(tree);
             }
         }
-        int marked = 0;
-        int near = candidates.Count(t => t.Position.InHorDistOf(anchor, radius));
-        foreach (Plant tree in candidates.OrderBy(t => t.Position.DistanceToSquared(anchor)).Take(near > 0 ? near : candidates.Count))
+        List<Pawn> cutters = PawnPick.Ranked(colonists, WorkTypeDefOf.PlantCutting, anchor).ToList();
+        Pawn cutter = cutters.OrderBy(TreeCost.Self).FirstOrDefault();
+        var plan = new List<Plant>();
+        if (cutter == null || wanted <= 0)
         {
-            if (pending >= wood)
+            return new ChopPlan(plan, cutter, false, 0, 0f, 0f, pending);
+        }
+        bool routed = cutters.Any(other => TreeCost.Self(other) > TreeCost.Self(cutter));
+        float logValue = PlannerWeights.Supply.LogMoodDays * Math.Clamp((wanted - wood - pending) / (float)wanted, 0f, 1f);
+        float radius = PlannerWeights.Build.RoomSearchRadius;
+        int near = candidates.Count(t => t.Position.InHorDistOf(anchor, radius));
+        int spared = 0;
+        float price = 0f;
+        float gain = 0f;
+        foreach (Plant tree in candidates.OrderByDescending(t => near == 0 || t.Position.InHorDistOf(anchor, radius)).ThenByDescending(t => t.YieldNow()).ThenBy(t => t.Position.DistanceToSquared(anchor)))
+        {
+            if (pending >= wanted - wood)
             {
                 break;
             }
-            map.designationManager.AddDesignation(new Designation(tree, DesignationDefOf.HarvestPlant));
+            if (!Customs.CustomsGate.MayFell(cutter, tree, anchor))
+            {
+                continue;
+            }
+            float cost = TreeCost.MoodDays(colonists, map, cutter, pendingTrees + plan.Count);
+            if (tree.YieldNow() * logValue < cost)
+            {
+                if (spared++ == 0)
+                {
+                    (price, gain) = (cost, tree.YieldNow() * logValue);
+                }
+                continue;
+            }
+            plan.Add(tree);
             pending += tree.YieldNow();
-            marked++;
         }
-        return marked;
+        return new ChopPlan(plan, cutter, routed, spared, price, gain, pending);
+    }
+
+    internal static ChopPlan Chop(Map map, IntVec3 anchor, List<Pawn> colonists, int wood, int wanted)
+    {
+        ChopPlan plan = PlanChop(map, anchor, colonists, wood, wanted);
+        if (plan.Trees.Count == 0)
+        {
+            return plan;
+        }
+        if (plan.Routed)
+        {
+            Job job = JobMaker.MakeJob(JobDefOf.Harvest);
+            foreach (Plant tree in plan.Trees)
+            {
+                job.AddQueuedTarget(TargetIndex.A, tree);
+            }
+            plan.Cutter.jobs.jobQueue.EnqueueLast(job, JobTag.Misc);
+            return plan;
+        }
+        foreach (Plant tree in plan.Trees)
+        {
+            map.designationManager.AddDesignation(new Designation(tree, DesignationDefOf.HarvestPlant));
+        }
+        return plan;
+    }
+
+    private static IEnumerable<Plant> WoodTrees(Map map)
+    {
+        return map.listerThings.ThingsInGroup(ThingRequestGroup.Plant).OfType<Plant>()
+            .Where(tree => tree.def.plant.IsTree && tree.def.plant.harvestedThingDef == ThingDefOf.WoodLog && !tree.DestroyedOrNull() && !tree.Position.Fogged(map) && !tree.IsForbidden(Faction.OfPlayer));
+    }
+
+    private static bool Marked(Map map, Plant tree)
+    {
+        return map.designationManager.DesignationOn(tree, DesignationDefOf.HarvestPlant) != null || map.designationManager.DesignationOn(tree, DesignationDefOf.CutPlant) != null;
+    }
+
+    private static HashSet<Thing> Queued(List<Pawn> colonists)
+    {
+        var queued = new HashSet<Thing>();
+        foreach (Pawn pawn in colonists)
+        {
+            IEnumerable<Job> jobs = (pawn.jobs?.jobQueue?.Select(entry => entry.job) ?? Enumerable.Empty<Job>()).Append(pawn.CurJob);
+            foreach (Job job in jobs.Where(job => job?.def == JobDefOf.Harvest))
+            {
+                queued.UnionWith((job.targetQueueA ?? new List<LocalTargetInfo>()).Append(job.targetA).Where(target => target.HasThing).Select(target => target.Thing));
+            }
+        }
+        return queued;
     }
 
     private static readonly Dictionary<ThingDef, (RecipeDef recipe, int blocks)> blockRecipes = new();
@@ -281,7 +296,7 @@ internal static class SupplyPlanner
 
     internal static bool StoneActionable(Map map, ColonyNeeds needs, IntVec3 anchor)
     {
-        if (needs.Wood >= PlannerWeights.Build.StoneWoodFloor || needs.StoneWanted <= 0)
+        if (needs.Wood >= PlannerWeights.Build.StoneWoodFloor && !needs.TreesSpared || needs.StoneWanted <= 0)
         {
             return false;
         }
@@ -312,7 +327,7 @@ internal static class SupplyPlanner
 
     internal static int Stonecut(Map map, ColonyNeeds needs, Pawn worker, ColonyMindComponent state)
     {
-        if (needs.Wood >= PlannerWeights.Build.StoneWoodFloor || needs.StoneWanted <= 0)
+        if (needs.Wood >= PlannerWeights.Build.StoneWoodFloor && !needs.TreesSpared || needs.StoneWanted <= 0)
         {
             return 0;
         }
@@ -332,7 +347,7 @@ internal static class SupplyPlanner
         }
         foreach (Building_WorkTable table in benches.Where(table => recipe.AvailableOnNow(table)))
         {
-            RoomPlanner.Ensure(table, recipe, BillRepeatModeDefOf.TargetCount, needs.StoneWanted, needs.StoneWanted, true, false, Concerns.Stone, worker, state, out bool made);
+            BillService.Ensure(table, recipe, BillRepeatModeDefOf.TargetCount, needs.StoneWanted, needs.StoneWanted, true, false, Concerns.Stone, worker, state, out bool made);
             if (made)
             {
                 return 1;

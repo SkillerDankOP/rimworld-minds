@@ -1,0 +1,172 @@
+{
+  "format": "minds-customs-v1",
+  "def": "Source/Customs: rules a society adopts from what happens to it, holds, teaches and enforces. A custom is a template bound to a decision point in code, its parameters within the template's range, a strength in [0, 1], the event that caused it, who proposed it and who stood for and against. Societies are keyed by faction; a faction's ideoligion precepts listed under precepts are the customs its people were raised with, read from the game each time. A template whose point has no binding in code fails the load.",
+  "cadence": {"scan_ticks": 250, "escort_ticks": 60, "think_hours": 1},
+  "templates": {
+    "hunt": {
+      "point": "hunt",
+      "values": {"safety": 1.0, "kin": 0.5, "order": 0.3, "freedom": -0.6},
+      "params": {
+        "danger": {"min": 20, "max": 500, "lenient": "max", "step": 40},
+        "party": {"min": 1, "max": 4, "lenient": "min", "step": 1},
+        "reach": {"min": 0, "max": 45, "lenient": "min", "step": 8}
+      },
+      "binds": ["party", "reach"]
+    },
+    "stores": {
+      "point": "deliberation",
+      "values": {"safety": 1.0, "order": 0.4, "comfort": -0.3, "craft": -0.5},
+      "params": {
+        "food_days": {"min": 2, "max": 20, "lenient": "min", "step": 2},
+        "wood": {"min": 0, "max": 150, "lenient": "min", "step": 20}
+      },
+      "favour": ["food", "hunt", "wood", "fuel", "meals"],
+      "defer": ["projects", "ambition", "upkeep", "wish", "workshop", "research", "craft", "stone", "tidy", "recruit", "ritual", "mood"],
+      "favour_bonus": 0.15,
+      "cold_below_c": 10
+    },
+    "curfew": {
+      "point": "area",
+      "values": {"safety": 1.0, "kin": 0.3, "order": 0.5, "freedom": -1.0},
+      "params": {
+        "radius": {"min": 10, "max": 200, "lenient": "min", "step": 20},
+        "manhunter": {"min": 0, "max": 1, "lenient": "min", "step": 1},
+        "predator": {"min": 0, "max": 1, "lenient": "min", "step": 1},
+        "raid": {"min": 0, "max": 1, "lenient": "min", "step": 1}
+      },
+      "binds": ["manhunter", "predator", "raid"],
+      "clear_hours": 2,
+      "breach_hours": 3
+    },
+    "watch": {
+      "point": "schedule",
+      "values": {"safety": 0.8, "order": 0.6, "comfort": -0.6, "freedom": -0.3},
+      "params": {
+        "watchers": {"min": 1, "max": 3, "lenient": "min", "step": 1}
+      },
+      "day_sleep_start": 9
+    },
+    "wounded_first": {
+      "point": "deliberation",
+      "values": {"kin": 1.0, "safety": 0.5, "craft": -0.4, "standing": -0.2},
+      "params": {
+        "untreated": {"min": 1, "max": 4, "lenient": "max", "step": 1}
+      },
+      "favour": ["hospital"],
+      "defer": ["projects", "ambition", "upkeep", "wish", "workshop", "research", "craft", "stone", "tidy", "recruit", "ritual", "mood", "wood", "kitchen", "shelter"],
+      "favour_bonus": 0.2
+    },
+    "trees": {
+      "point": "felling",
+      "values": {"faith": 1.0, "kin": 0.2, "craft": -0.4, "comfort": -0.2},
+      "params": {
+        "radius": {"min": 5, "max": 60, "lenient": "min", "step": 10}
+      }
+    }
+  },
+  "precepts": {
+    "TreeCutting_Disapproved": {"template": "trees", "strength": 0.5, "params": {"radius": 15}},
+    "TreeCutting_Horrible": {"template": "trees", "strength": 0.75, "params": {"radius": 30}},
+    "TreeCutting_Prohibited": {"template": "trees", "strength": 1.0, "params": {"radius": 60}}
+  },
+  "events": {
+    "hunt_death": {"template": "hunt", "weight": 1.0},
+    "hunt_downed": {"template": "hunt", "weight": 0.6},
+    "predator_death": {"template": "curfew", "weight": 1.0},
+    "manhunter_death": {"template": "curfew", "weight": 0.9},
+    "raid_death": {"template": "curfew", "weight": 0.8},
+    "night_raid_death": {"template": "watch", "weight": 0.9},
+    "fire": {"template": "watch", "weight": 0.6},
+    "starvation": {"template": "stores", "weight": 1.0},
+    "freezing": {"template": "stores", "weight": 1.0},
+    "hunger": {"template": "stores", "weight": 0.6},
+    "bleed_out": {"template": "wounded_first", "weight": 0.9},
+    "rescue_tended": {"template": "wounded_first", "weight": 0.85}
+  },
+  "experience": {
+    "hunt_window_hours": 24,
+    "danger_share": 0.8,
+    "ranged_reach": 24,
+    "radius_margin": 20,
+    "food_days_base": 4,
+    "food_days_per_hungry_day": 2,
+    "wood_base": 40,
+    "wood_freezing": 80,
+    "hunger_hours": 12,
+    "fire_cells": 6,
+    "night_from": 22,
+    "night_to": 6,
+    "cost_window_hours": 72,
+    "cost_food_days": 3,
+    "cooldown_days": 3,
+    "propose_above": 0.5,
+    "touch_kinds": {"death": 1.0, "wounded": 0.6, "downed": 0.8, "hardship": 0.7, "witness": 0.4, "custom": 0.3, "rescue_work": 0.65},
+    "touch_kin": 0.5,
+    "touch_known_death": 0.5,
+    "touch_participant": 0.6,
+    "touch_scale": 10,
+    "upbringing_days": 3,
+    "rescue_bleed_hours": 6,
+    "rescue_tend_hours": 6,
+    "rescue_tended_bleed_share": 0.25
+  },
+  "moot": {
+    "hear_hours": 4,
+    "meeting_hours": 3,
+    "min_voters": 2,
+    "value_weight": 1.0,
+    "memory_weight": 0.8,
+    "opinion_weight": 0.4,
+    "belief_weight": 0.4,
+    "belief_scale": 30,
+    "noise": 0.15,
+    "loosen_cost_weight": 1.0,
+    "leader_follow": 0.8,
+    "amend_bonus": 0.3
+  },
+  "decide": {
+    "leader_above": 0.15,
+    "consensus_below": -0.15,
+    "majority": 0.5,
+    "consensus": 0.67,
+    "adopt_strength": 0.6,
+    "support_strength": 0.4
+  },
+  "strength": {
+    "keep_gain": 0.03,
+    "prove_gain": 0.05,
+    "breach_loss": 0.06,
+    "breach_proof": 0.08,
+    "cost_loss": 0.04,
+    "lapse_below": 0.12,
+    "breach_window_hours": 48
+  },
+  "breach": {
+    "base": 0.25,
+    "pull_above": 0.35,
+    "overruled_pull": 0.2,
+    "witness_radius": 20,
+    "disapprove_word": "sly",
+    "approve_word": "brave",
+    "word_delta": 0.25,
+    "memory_importance": 5,
+    "rebuke": "Slight",
+    "rebuke_hard": "Insult",
+    "hard_above": 0.15,
+    "answer_hours": 12,
+    "bar_days": 2,
+    "cooldown_hours": 24
+  },
+  "teaching": {
+    "bind_hold": 0.5,
+    "adopt_for": 1.0,
+    "adopt_against": 0.7,
+    "adopt_absent": 0.3,
+    "rate": 0.06,
+    "radius": 15,
+    "opinion_weight": 0.5,
+    "child_factor": 2.5,
+    "proposer_hold": 1.0
+  },
+  "kept": {"bindings": 64, "hunts": 400, "proposals": 32, "events": 64}
+}

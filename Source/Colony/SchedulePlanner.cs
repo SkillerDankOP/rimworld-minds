@@ -143,6 +143,53 @@ internal static class SchedulePlanner
         return Ready(pawn) && pawn.timetable.times[hour] == TimeAssignmentDefOf.Sleep;
     }
 
+    private static bool InSleepBlock(int hour, int start, int hours) => (hour - start + GenDate.HoursPerDay) % GenDate.HoursPerDay < hours;
+
+    internal static bool FollowsSleepBlock(Pawn pawn, int start)
+    {
+        if (!Ready(pawn)) return false;
+        int hours = PlannerWeights.Schedule.SleepHours;
+        for (int hour = 0; hour < GenDate.HoursPerDay; hour++)
+        {
+            if ((pawn.timetable.times[hour] == TimeAssignmentDefOf.Sleep) != InSleepBlock(hour, start, hours)) return false;
+        }
+        return true;
+    }
+
+    internal static bool TryArrangeSleepBlock(Pawn pawn, PawnMind mind, int start)
+    {
+        if (!Ready(pawn)) return false;
+        int hours = PlannerWeights.Schedule.SleepHours;
+        for (int hour = 0; hour < GenDate.HoursPerDay; hour++)
+        {
+            if ((pawn.timetable.times[hour] == TimeAssignmentDefOf.Sleep) != InSleepBlock(hour, start, hours) && !Mine(pawn, mind, hour)) return false;
+        }
+        for (int hour = 0; hour < GenDate.HoursPerDay; hour++)
+        {
+            bool sleep = InSleepBlock(hour, start, hours);
+            if ((pawn.timetable.times[hour] == TimeAssignmentDefOf.Sleep) != sleep)
+            {
+                Set(pawn, mind, hour, sleep ? TimeAssignmentDefOf.Sleep : TimeAssignmentDefOf.Anything);
+            }
+        }
+        return FollowsSleepBlock(pawn, start);
+    }
+
+    internal static void RestoreOwnedSleepBlock(Pawn pawn, PawnMind mind, int start)
+    {
+        if (!Ready(pawn) || mind.ownedHours.Count != GenDate.HoursPerDay) return;
+        int hours = PlannerWeights.Schedule.SleepHours;
+        for (int hour = 0; hour < GenDate.HoursPerDay; hour++)
+        {
+            TimeAssignmentDef current = pawn.timetable.times[hour];
+            bool sleep = InSleepBlock(hour, start, hours);
+            if (mind.ownedHours[hour] == current.defName && (current == TimeAssignmentDefOf.Sleep) != sleep)
+            {
+                Set(pawn, mind, hour, sleep ? TimeAssignmentDefOf.Sleep : TimeAssignmentDefOf.Anything);
+            }
+        }
+    }
+
     internal static int SleepFrom(Pawn pawn, PawnMind mind, int start)
     {
         if (!Ready(pawn))
@@ -153,8 +200,7 @@ internal static class SchedulePlanner
         int changed = 0;
         for (int hour = 0; hour < GenDate.HoursPerDay; hour++)
         {
-            int after = (hour - start + GenDate.HoursPerDay) % GenDate.HoursPerDay;
-            TimeAssignmentDef def = after < hours ? TimeAssignmentDefOf.Sleep : TimeAssignmentDefOf.Anything;
+            TimeAssignmentDef def = InSleepBlock(hour, start, hours) ? TimeAssignmentDefOf.Sleep : TimeAssignmentDefOf.Anything;
             string was = Set(pawn, mind, hour, def);
             changed += was != null && was != def.defName ? 1 : 0;
         }
@@ -165,6 +211,41 @@ internal static class SchedulePlanner
     {
         ScheduleWeights weights = PlannerWeights.Schedule;
         return NightOwl(pawn) ? weights.NightOwlSleepStart : weights.SleepStart;
+    }
+
+    internal static List<string> Relieve(Pawn pawn, PawnMind mind, int joyHours, int sleepHours)
+    {
+        var changed = new List<string>();
+        if (!Ready(pawn))
+        {
+            return changed;
+        }
+        int start = GenLocalDate.HourOfDay(pawn);
+        for (int step = 0; step < GenDate.HoursPerDay && joyHours + sleepHours > 0; step++)
+        {
+            int hour = (start + step) % GenDate.HoursPerDay;
+            TimeAssignmentDef current = pawn.timetable.times[hour];
+            if (current != TimeAssignmentDefOf.Anything && current != TimeAssignmentDefOf.Work)
+            {
+                continue;
+            }
+            TimeAssignmentDef def = sleepHours > 0 ? TimeAssignmentDefOf.Sleep : TimeAssignmentDefOf.Joy;
+            string was = Set(pawn, mind, hour, def);
+            if (was == null)
+            {
+                continue;
+            }
+            changed.Add(string.Join("=", hour.ToString(CultureInfo.InvariantCulture), was, def.defName));
+            if (def == TimeAssignmentDefOf.Sleep)
+            {
+                sleepHours--;
+            }
+            else
+            {
+                joyHours--;
+            }
+        }
+        return changed;
     }
 
     internal static void Restore(Pawn pawn, PawnMind mind, List<string> hours)

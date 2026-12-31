@@ -1,0 +1,94 @@
+{
+  "format": "minds-settlement-v1",
+  "def": "How the colony reads its land and lays out its settlement, Source/Colony/Settlement: one survey per map, one saved plan revised when the map or the colony changes",
+  "tick": {
+    "def": "Game hours between two looks at the settlement, and days after which the land is surveyed again even if nothing obvious changed",
+    "review_hours": 2,
+    "survey_days": 5
+  },
+  "survey": {
+    "def": "The land survey: hours a cached ground grid stays valid; cells from the start within which ruins are looked for; least unowned wall cells a ruin cluster holds; the Chebyshev reach that joins wall cells into one cluster; least and largest side of an adoptable ruin room in cells, walls included, the largest kept inside RoofCollapseUtility.RoofMaxSupportDistance of both walls; least share of its edge still standing, and how many standing cells one missing cell costs when ranking overlapping rooms; widest passage in cells that counts as a gap; least share of one map side's cheapest routes it carries; nearest and farthest it may lie from the start in steps; least impassable cells in the 5 by 5 square around each end, so two lone boulders make no gap; how many gaps are kept; the approach field's edge stride and cost slack (ApproachField.TraceRoutes); sun samples over one day",
+    "grid_refresh_hours": 6,
+    "ruin_radius": 45,
+    "ruin_min_walls": 6,
+    "ruin_join_cells": 2,
+    "ruin_min_side": 5,
+    "ruin_max_side": 13,
+    "ruin_min_standing": 0.35,
+    "ruin_missing_weight": 2,
+    "gap_max_width": 7,
+    "gap_min_share": 0.5,
+    "gap_min_distance": 8,
+    "gap_max_distance": 45,
+    "gap_min_mass": 8,
+    "gap_keep": 4,
+    "route_stride": 2,
+    "route_slack": 0.3,
+    "sun_samples": 24
+  },
+  "order": {
+    "def": "The build order: stages in the order they are owed, each committed to a date when it starts and revised every review; how many unfinished stages are pushed at once; slack added to the first estimate before it is committed; days of the prior work rate blended with the observed one, the prior being each builder's construction speed for build_hours_per_day; cells and work ticks of furniture counted per room and per bed; private bedrooms under construction at once; extra stuff a stalled blueprint must find in another material before it is switched",
+    "stages": ["shelter", "commons", "bedrooms", "workshop", "medical", "recreation", "defences"],
+    "parallel": 2,
+    "slack": 0.5,
+    "prior_days": 1,
+    "build_hours_per_day": 1,
+    "furniture_cells": 3,
+    "furniture_work": 800,
+    "bedrooms_at_once": 2,
+    "restuff_reserve": 10
+  },
+  "defence": {
+    "def": "The defensive line: cells between the protected block and the line, which takes the fields when they lie within field_reach of the built districts; how many surveyed funnel gaps, no farther than max_gap_distance, may be closed instead of walling round, each option costing its wall cells plus leak_cells per ring cell that cannot be walled; posts behind cover inside the main gate, between post_min and post_max cells from it and post_spacing apart, cover being any buildable one-cell pass-through building at least cover_min_fill tall; at most segment_cells walls ordered in one stage, nearest the core first so the outermost come last",
+    "margin": 2,
+    "field_reach": 10,
+    "max_gaps": 4,
+    "max_gap_distance": 45,
+    "leak_cells": 20,
+    "posts": 3,
+    "post_min": 3,
+    "post_max": 8,
+    "post_spacing": 2,
+    "cover_min_fill": 0.5,
+    "segment_cells": 12
+  },
+  "plan": {
+    "def": "The settlement plan: cells from a core candidate within which districts are placed; free cells kept between districts as paths; share of a district's room area added for paths inside it and for growth; ring of cells around the built-up block counted as room to grow; days of walking weighed against one-off build work; work ticks charged per fertile cell built over and credited per free growth cell; work ticks a room site is charged per cell outside its district, so a room leaves its district only when the district has no site; work ticks a district is charged per cell already holding items, a zone or a colony building; cells from the core searched for the fields and the share of fertile cells a fields district wants, the densest rect taken when none reaches it; weights of walking, build, defence and growth in a layout's score; how many core candidates are compared, how far apart and how far from the start; days after which the districts are checked against the colony's needs again. Each district names its daily trips per colonist to the commons and the rooms it holds: role is the RoomPlanner role, spec the room_specs.json RoomRoleDef whose space stage sizes it, fixed plus per_colonist the room count, furniture plus furniture_per_colonist the cells pieces take; a fertile district holds fields of cells_per_colonist instead",
+    "window": 30,
+    "path_cells": 1,
+    "path_share": 0.2,
+    "growth_share": 0.3,
+    "growth_ring": 6,
+    "walk_days": 30,
+    "fertile_cell_ticks": 120,
+    "growth_cell_ticks": 60,
+    "outside_cell_ticks": 2000,
+    "occupied_cell_ticks": 300,
+    "field_window": 50,
+    "field_min_share": 0.6,
+    "walk_weight": 1,
+    "build_weight": 1,
+    "defence_weight": 1,
+    "growth_weight": 1,
+    "candidates": 8,
+    "candidate_spacing": 6,
+    "candidate_reach": 30,
+    "revise_days": 3,
+    "districts": [
+      {"name": "commons", "trips": 3, "fertile": false, "cells_per_colonist": 0, "rooms": [
+        {"role": "kitchen", "spec": "Kitchen", "fixed": 1, "per_colonist": 0, "furniture": 4, "furniture_per_colonist": 1},
+        {"role": "dining", "spec": "DiningRoom", "fixed": 1, "per_colonist": 0, "furniture": 2, "furniture_per_colonist": 2},
+        {"role": "storeroom", "spec": "Storeroom", "fixed": 1, "per_colonist": 0, "furniture": 0, "furniture_per_colonist": 4}]},
+      {"name": "sleeping", "trips": 2, "fertile": false, "cells_per_colonist": 0, "rooms": [
+        {"role": "barracks", "spec": "Barracks", "fixed": 1, "per_colonist": 0, "furniture": 0, "furniture_per_colonist": 2},
+        {"role": "bedroom", "spec": "Bedroom", "fixed": 0, "per_colonist": 1, "furniture": 3, "furniture_per_colonist": 0}]},
+      {"name": "workshop", "trips": 2, "fertile": false, "cells_per_colonist": 0, "rooms": [
+        {"role": "workshop", "spec": "Workshop", "fixed": 1, "per_colonist": 0, "furniture": 8, "furniture_per_colonist": 0}]},
+      {"name": "medical", "trips": 1, "fertile": false, "cells_per_colonist": 0, "rooms": [
+        {"role": "hospital", "spec": "Hospital", "fixed": 1, "per_colonist": 0, "furniture": 2, "furniture_per_colonist": 1}]},
+      {"name": "recreation", "trips": 1, "fertile": false, "cells_per_colonist": 0, "rooms": [
+        {"role": "recreation", "spec": "RecRoom", "fixed": 1, "per_colonist": 0, "furniture": 4, "furniture_per_colonist": 0}]},
+      {"name": "fields", "trips": 2, "fertile": true, "cells_per_colonist": 50, "rooms": []}
+    ]
+  }
+}

@@ -3,6 +3,7 @@ using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
+using WaylithMinds.Narrative;
 
 namespace WaylithMinds.Colony;
 
@@ -20,8 +21,10 @@ internal static class PrisonPlan
 
     internal static List<Pawn> Unasked(Map map)
     {
+        List<Pawn> colonists = ColonyNeeds.ColonistsOf(map);
+        Pawn warden = Warden(colonists) ?? colonists.FirstOrDefault();
         return map.mapPawns.PrisonersOfColonySpawned.Where(pawn => pawn.guest != null && pawn.guest.Recruitable
-            && pawn.guest.ExclusiveInteractionMode != PrisonerInteractionModeDefOf.AttemptRecruit).ToList();
+            && pawn.guest.ExclusiveInteractionMode != Society.Captives.Choose(warden, pawn, out _, out _)).ToList();
     }
 
     internal static bool HasSpot(Map map)
@@ -56,7 +59,7 @@ internal static class PrisonPlan
             .OrderBy(room => room.Cells.Any(cell => cell.GetEdifice(map) is Building_Bed) ? 1 : 0)
             .ThenBy(room => room.Cells.First().DistanceToSquared(anchor)))
         {
-            if (room.Cells.Any(cell => cell.GetEdifice(map) is Building_Bed bed && bed.ForPrisoners))
+            if (room.IsPrisonCell || SupportsColonyUse(map, room))
             {
                 continue;
             }
@@ -66,11 +69,7 @@ internal static class PrisonPlan
                 {
                     continue;
                 }
-                if (!GenConstruct.CanPlaceBlueprintAt(spot, cell, Rot4.North, map).Accepted)
-                {
-                    continue;
-                }
-                if (BuildPlanner.Spawn(map, spot, cell, Rot4.North, SpotKind, state, now, pawnId) is Building_Bed placed)
+                if (BuildService.Spawn(state, spot, cell, Rot4.North, SpotKind, pawnId, now) is Building_Bed placed)
                 {
                     placed.ForPrisoners = true;
                     room.Notify_RoomShapeChanged();
@@ -82,6 +81,35 @@ internal static class PrisonPlan
         return null;
     }
 
+    private static bool SupportsColonyUse(Map map, Room room)
+    {
+        var stores = new HashSet<SlotGroup>();
+        foreach (IntVec3 cell in room.Cells)
+        {
+            SlotGroup store = map.haulDestinationManager.SlotGroupAt(cell);
+            if (store != null && stores.Add(store) && store.parent.HaulDestinationEnabled
+                && (store.parent is not Thing owner || owner.Faction == Faction.OfPlayer)
+                && store.Settings.Priority > StoragePriority.Unstored && store.Settings.filter.AllowedThingDefs.Any(ColonyNeeds.IsFood))
+            {
+                return true;
+            }
+            foreach (Thing thing in cell.GetThingList(map))
+            {
+                if (ColonyNeeds.IsFood(thing.def) && thing.IngestibleNow && !thing.IsDessicated() && !thing.IsForbidden(Faction.OfPlayer))
+                {
+                    return true;
+                }
+                if (thing.Faction != Faction.OfPlayer) continue;
+                if (thing is Building_Bed bed && (bed.ForPrisoners || bed.Medical || bed.AnyOccupants || bed.OwnersForReading.Count > 0)
+                    || thing is Building_NutrientPasteDispenser || thing is Building_WorkTable table && RoomPlanner.Cooks(table))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     internal static Pawn Arrestor(Map map, List<Pawn> colonists, Pawn victim, Pawn preferred)
     {
         foreach (Pawn candidate in new[] { preferred, Authority.ForWork(WorkTypeDefOf.Warden, colonists)?.Pawn }.Where(p => p != null).Distinct())
@@ -91,9 +119,7 @@ internal static class PrisonPlan
                 return candidate;
             }
         }
-        return colonists.Where(pawn => Authority.Able(pawn) && CanCapture(pawn, victim))
-            .OrderBy(pawn => pawn.Position.DistanceToSquared(victim.Position))
-            .FirstOrDefault();
+        return PawnPick.Best(colonists.Where(pawn => CanCapture(pawn, victim)), WorkTypeDefOf.Warden, victim.Position);
     }
 
     internal static bool CanCapture(Pawn arrestor, Pawn victim)
@@ -142,12 +168,19 @@ internal static class PrisonPlan
 
     internal static int Open(Map map)
     {
-        List<Pawn> unasked = Unasked(map);
-        foreach (Pawn pawn in unasked)
+        List<Pawn> colonists = ColonyNeeds.ColonistsOf(map);
+        Pawn warden = Warden(colonists) ?? colonists.FirstOrDefault();
+        int opened = 0;
+        foreach (Pawn pawn in Unasked(map))
         {
-            pawn.guest.SetExclusiveInteraction(PrisonerInteractionModeDefOf.AttemptRecruit);
+            PrisonerInteractionModeDef mode = Society.Captives.Choose(warden, pawn, out string choice, out string reason);
+            pawn.guest.SetExclusiveInteraction(mode);
+            DecisionRecord.Write(warden, Society.Captives.WardenKind,
+                ("Minds_DoWarden_" + choice).Translate(pawn.LabelShort).Resolve(), reason);
+            NarrativeComponent.Count("warden:" + choice);
+            opened += mode == PrisonerInteractionModeDefOf.AttemptRecruit ? 1 : 0;
         }
-        return unasked.Count;
+        return opened;
     }
 
     internal static int Wanted(ColonyMindComponent state, int colonists)

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
 using Verse;
+using WaylithMinds.Customs;
 using WaylithMinds.Narrative;
 
 namespace WaylithMinds.Colony;
@@ -64,6 +65,9 @@ public class OwnedBill : IExposable
     public bool suspended;
     public bool pause;
     public int unpause;
+    public string need;
+    public int held = -1;
+    public string queueSettings;
 
     internal bool Matches(Bill_Production bill)
     {
@@ -90,6 +94,9 @@ public class OwnedBill : IExposable
         Scribe_Values.Look(ref suspended, "suspended");
         Scribe_Values.Look(ref pause, "pause");
         Scribe_Values.Look(ref unpause, "unpause");
+        Scribe_Values.Look(ref need, "need");
+        Scribe_Values.Look(ref held, "held", -1);
+        Scribe_Values.Look(ref queueSettings, "queueSettings");
     }
 }
 
@@ -104,6 +111,64 @@ public class ColonyClaim : IExposable
         Scribe_Values.Look(ref kind, "kind");
         Scribe_Values.Look(ref pawnId, "pawnId", -1);
         Scribe_Values.Look(ref until, "until");
+    }
+}
+
+public class Cooldowns : IExposable
+{
+    internal const string Capture = "capture";
+    internal const string DefenseWake = "defense_wake";
+    internal const string FireAlarm = "fire_alarm";
+    internal const string MedicineBill = "medicine_bill";
+    internal const string RawFood = "raw_food";
+    internal const string Rescue = "rescue";
+    internal const string Ritual = "ritual";
+    internal const string Care = "care";
+    internal const string TreeSpare = "tree_spare";
+    internal const string Dose = "dose";
+    internal const string Climate = "climate";
+    internal const string ClimateWear = "climate_wear";
+    internal const string ClimateToggle = "climate_toggle";
+    internal const string FoodCrop = "food_crop";
+    internal const string ClimateCraft = "climate_craft";
+    internal const string ClimateDressed = "climate_dressed";
+    internal const string Shelter = "shelter";
+    internal const string PowerShed = "power_shed";
+    internal const string FieldBlocked = "field_blocked";
+    internal const string GreenhouseBlocked = "greenhouse_blocked";
+    internal const string Infirmary = "infirmary";
+    internal const string InfirmaryBed = "infirmary_bed";
+    internal const string InfirmaryFallback = "infirmary_fallback";
+    internal const string Production = "production";
+    internal const string LabourDay = "labour_day";
+    internal const string Growth = "growth";
+    internal const string Settlement = "settlement";
+    internal const string Stores = "stores";
+    internal const string StoresWild = "stores_wild";
+    internal const string StoresHaul = "stores_haul";
+    private Dictionary<string, int> marks = new();
+
+    internal bool Ready(string kind, int now, int span, int id = -1)
+    {
+        return !marks.TryGetValue(Key(kind, id), out int tick) || now - tick >= span;
+    }
+
+    internal void Mark(string kind, int now, int id = -1)
+    {
+        marks[Key(kind, id)] = now;
+    }
+
+    internal bool Marked(string kind, int id) => marks.ContainsKey(Key(kind, id));
+
+    private static string Key(string kind, int id) => kind + "/" + id;
+
+    public void ExposeData()
+    {
+        Scribe_Collections.Look(ref marks, "marks", LookMode.Value, LookMode.Value);
+        if (Scribe.mode == LoadSaveMode.PostLoadInit)
+        {
+            marks ??= new Dictionary<string, int>();
+        }
     }
 }
 
@@ -141,17 +206,27 @@ public class ColonyMindComponent : MapComponent
     internal int retreatUntil = -1;
     internal int retreatBy = -1;
     internal int retreatThreat = -1;
+    internal CurfewEpisode curfew;
+    internal int customHungerSince = -1;
+    internal bool customHungerHeard;
+    internal int customHuntCost = -1;
+    internal int customHuntCostAt = -1;
     internal List<int> wildlifeMarks = new();
     internal int mealsEmptySince = -1;
-    internal int lastRawFoodTick = -1;
-    internal int lastMedicineTick = -1;
-    internal int lastCaptureTick = -1;
-    internal int fieldBlockedTick = -1;
-    internal int greenhouseBlockedTick = -1;
+    internal Cooldowns cooldowns = new();
+    internal ShelterMemory shelter = new();
+    internal SettlementState settlement = new();
     internal int speakerId = -1;
     internal bool manualByMinds;
     internal Dictionary<int, int> hungrySince = new();
     internal List<int> climateIdled = new();
+    internal List<ClimateSwap> climateSwaps = new();
+    internal List<PlannedPlacement> fireWatched = new();
+    internal int fireSeen = -1;
+    internal Dictionary<int, int> careSet = new();
+    internal Dictionary<int, RestingFeed> restingFeeds = new();
+    internal Dictionary<int, int> bedSet = new();
+    internal string researchSet;
     internal readonly List<CookJob> cookJobs = new();
     internal readonly Dictionary<int, int> decisionsBy = new();
     internal readonly Dictionary<string, int> skips = new();
@@ -164,7 +239,6 @@ public class ColonyMindComponent : MapComponent
     internal int accepted;
     internal int refused;
     internal int patientsSeen;
-    internal int lastDefenseWake = -1;
     internal float readinessPoints;
     internal float readinessDps;
     internal float readinessHp;
@@ -191,10 +265,6 @@ public class ColonyMindComponent : MapComponent
         return map?.GetComponent<ColonyMindComponent>();
     }
 
-    internal static readonly bool Spread = System.Environment.GetEnvironmentVariable("MINDS_SPREAD") != "0";
-    private static readonly string SliceMode = System.Environment.GetEnvironmentVariable("MINDS_SLICE") ?? "1";
-    internal static readonly bool SliceSelect = Spread && SliceMode is "1" or "select";
-    internal static readonly bool SliceWork = Spread && SliceMode is "1" or "work";
     private const int CapacityPhase = 1, WorkPhase = 2, DeliberationPhase = 3, ClimatePhase = 4, FoodPhase = 5, WorldPhase = 6;
     private static readonly int[] PhaseOffsets = { 0, 95, 140, 190, 20, 45, 70 };
 
@@ -213,7 +283,7 @@ public class ColonyMindComponent : MapComponent
 
     private bool Due(int now, int phase)
     {
-        int offset = Spread && phase > 0 ? PhaseOffsets[phase] + (int)((uint)Gen.HashCombineInt(map.uniqueID, 0x5bd1) % 31u) : 0;
+        int offset = phase > 0 ? PhaseOffsets[phase] + (int)((uint)Gen.HashCombineInt(map.uniqueID, 0x5bd1) % 31u) : 0;
         return (now - offset) % GenTicks.TickRareInterval == 0;
     }
 
@@ -260,15 +330,12 @@ public class ColonyMindComponent : MapComponent
             }
             Watchers.Watch(map, this, now);
         }
-        if (Spread)
-        {
-            Prefetch(now);
-        }
+        Prefetch(now);
         if (Due(now, DeliberationPhase))
         {
             Deliberation.Tick(map, this, now);
         }
-        else if (Spread && deliberationQueue.Count > 0)
+        else if (deliberationQueue.Count > 0)
         {
             Deliberation.Resume(map, this, now);
         }
@@ -616,10 +683,13 @@ public class ColonyMindComponent : MapComponent
         Scribe_Values.Look(ref retreatUntil, "retreatUntil", -1);
         Scribe_Values.Look(ref retreatBy, "retreatBy", -1);
         Scribe_Values.Look(ref retreatThreat, "retreatThreat", -1);
+        Scribe_Deep.Look(ref curfew, "customCurfew");
+        Scribe_Values.Look(ref customHungerSince, "customHungerSince", -1);
+        Scribe_Values.Look(ref customHungerHeard, "customHungerHeard");
+        Scribe_Values.Look(ref customHuntCost, "customHuntCost", -1);
+        Scribe_Values.Look(ref customHuntCostAt, "customHuntCostAt", -1);
         Scribe_Values.Look(ref mealsEmptySince, "mealsEmptySince", -1);
-        Scribe_Values.Look(ref lastRawFoodTick, "lastRawFoodTick", -1);
-        Scribe_Values.Look(ref lastMedicineTick, "lastMedicineTick", -1);
-        Scribe_Values.Look(ref lastCaptureTick, "lastCaptureTick", -1);
+        Scribe_Deep.Look(ref cooldowns, "cooldowns");
         Scribe_Values.Look(ref speakerId, "speakerId", -1);
         Scribe_Values.Look(ref stageReached, "stageReached");
         Scribe_Values.Look(ref manualByMinds, "manualByMinds");
@@ -631,8 +701,23 @@ public class ColonyMindComponent : MapComponent
         Scribe_Collections.Look(ref hungrySince, "hungrySince", LookMode.Value, LookMode.Value);
         Scribe_Collections.Look(ref wildlifeMarks, "wildlifeMarks", LookMode.Value);
         Scribe_Collections.Look(ref climateIdled, "climateIdled", LookMode.Value);
+        Scribe_Collections.Look(ref climateSwaps, "climateSwaps", LookMode.Deep);
+        Scribe_Collections.Look(ref fireWatched, "fireWatched", LookMode.Deep);
+        Scribe_Values.Look(ref fireSeen, "fireSeen", -1);
+        Scribe_Deep.Look(ref shelter, "shelter");
+        shelter ??= new ShelterMemory();
+        Scribe_Deep.Look(ref settlement, "settlement");
+        settlement ??= new SettlementState();
+        Scribe_Collections.Look(ref careSet, "careSet", LookMode.Value, LookMode.Value);
+        Scribe_Collections.Look(ref restingFeeds, "restingFeeds", LookMode.Value, LookMode.Deep);
+        Scribe_Collections.Look(ref bedSet, "bedSet", LookMode.Value, LookMode.Value);
+        Scribe_Values.Look(ref researchSet, "researchSet");
         if (Scribe.mode == LoadSaveMode.PostLoadInit)
         {
+            careSet ??= new Dictionary<int, int>();
+            restingFeeds ??= new Dictionary<int, RestingFeed>();
+            bedSet ??= new Dictionary<int, int>();
+            fireWatched ??= new List<PlannedPlacement>();
             wildlifeMarks ??= new List<int>();
             placements ??= new List<PlannedPlacement>();
             rooms ??= new List<PlannedRoom>();
@@ -640,6 +725,8 @@ public class ColonyMindComponent : MapComponent
             bills ??= new List<OwnedBill>();
             hungrySince ??= new Dictionary<int, int>();
             climateIdled ??= new List<int>();
+            climateSwaps ??= new List<ClimateSwap>();
+            cooldowns ??= new Cooldowns();
         }
     }
 }

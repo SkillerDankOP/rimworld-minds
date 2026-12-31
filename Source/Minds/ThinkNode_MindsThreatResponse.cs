@@ -19,7 +19,7 @@ public class ThinkNode_MindsThreatResponse : ThinkNode_JobGiver
         }
         if (!PostureSeam.ColonistQualifies(pawn))
         {
-            return ThreatResponse.Respond(pawn) ?? Wildlife.Respond(pawn);
+            return ThreatResponse.Respond(pawn) ?? Wildlife.Respond(pawn) ?? PostureSeam.Fetch(pawn);
         }
         return CeBridge.Suppressed(pawn) ? PostureSeam.WhileSuppressed(pawn) : PostureSeam.EntryJob(pawn, this);
     }

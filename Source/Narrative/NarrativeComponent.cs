@@ -96,6 +96,21 @@ internal sealed class NarrativeConfig
     internal List<string> FightJobs;
     internal Dictionary<string, BeliefRule> Events;
     internal Dictionary<string, BeliefRule> Interactions;
+    internal Dictionary<string, string> JobEvents;
+    internal int RescuedImportance;
+    internal string RescuedMemory;
+    internal List<string> IdleJobs;
+    internal int IdleSamples;
+    internal float BetrayalOpinion;
+    internal int BetrayalImportance;
+    internal string BetrayalMemory;
+    internal List<string> BetrayalWords;
+    internal Dictionary<string, Dictionary<string, float>> Regard;
+    internal Dictionary<string, Dictionary<string, float>> KindBeliefs;
+    internal int SenseRepeatTicks;
+    internal List<HardshipRule> Hardships;
+    internal string DownedMemory;
+    internal int DownedImportance;
 
     internal static NarrativeConfig Current => Volatile.Read(ref current) ?? LoadOnce();
 
@@ -139,6 +154,11 @@ internal sealed class NarrativeConfig
                 Memory = (string)(p.Value as JsonObject)?["memory"],
             });
         }
+        Dictionary<string, Dictionary<string, float>> Nested(JsonObject group, string key)
+        {
+            return (Need(group, key) as JsonObject ?? throw new InvalidDataException($"{path}: {key} is not an object")).ToDictionary(p => p.Key,
+                p => (p.Value as JsonObject ?? throw new InvalidDataException($"{path}: {key}.{p.Key} is not an object")).ToDictionary(q => q.Key, q => (float)q.Value));
+        }
         int Ticks(JsonObject group, string key, int unit)
         {
             return (int)((float)Need(group, key) * unit);
@@ -152,6 +172,8 @@ internal sealed class NarrativeConfig
         JsonObject identity = Group("identity");
         JsonObject beliefs = Group("beliefs");
         JsonObject preferences = Group("preferences");
+        JsonObject senses = Group("senses");
+        JsonObject downed = Need(senses, "downed") as JsonObject;
         JsonArray night = Need(cadences, "night_hours") as JsonArray;
         var config = new NarrativeConfig
         {
@@ -222,6 +244,27 @@ internal sealed class NarrativeConfig
             FightJobs = (Need(beliefs, "fight_jobs") as JsonArray)?.Select(n => (string)n).ToList(),
             Events = Rules(beliefs, "events"),
             Interactions = Rules(beliefs, "interactions"),
+            JobEvents = (Need(beliefs, "job_events") as JsonObject ?? throw new InvalidDataException($"{path}: job_events is not an object")).ToDictionary(p => p.Key, p => (string)p.Value),
+            RescuedImportance = (int)Need(Need(beliefs, "rescued_memory") as JsonObject, "importance"),
+            RescuedMemory = (string)Need(Need(beliefs, "rescued_memory") as JsonObject, "memory"),
+            IdleJobs = (Need(beliefs, "idle_jobs") as JsonArray)?.Select(n => (string)n).ToList(),
+            IdleSamples = (int)Need(beliefs, "idle_samples"),
+            BetrayalOpinion = (float)Need(Need(beliefs, "betrayal") as JsonObject, "opinion"),
+            BetrayalImportance = (int)Need(Need(beliefs, "betrayal") as JsonObject, "importance"),
+            BetrayalMemory = (string)Need(Need(beliefs, "betrayal") as JsonObject, "memory"),
+            BetrayalWords = (Need(Need(beliefs, "betrayal") as JsonObject, "words") as JsonArray)?.Select(n => (string)n).ToList() ?? new List<string>(),
+            Regard = Nested(beliefs, "regard"),
+            KindBeliefs = Nested(beliefs, "kinds"),
+            SenseRepeatTicks = Ticks(senses, "repeat_hours", GenDate.TicksPerHour),
+            Hardships = (Need(senses, "hardship") as JsonObject ?? throw new InvalidDataException($"{path}: hardship is not an object")).Select(p => new HardshipRule
+            {
+                Hediff = p.Key,
+                Severity = (float)Need(p.Value as JsonObject, "severity"),
+                Importance = (int)Need(p.Value as JsonObject, "importance"),
+                Memory = (string)Need(p.Value as JsonObject, "memory"),
+            }).ToList(),
+            DownedMemory = (string)Need(downed, "memory"),
+            DownedImportance = (int)Need(downed, "importance"),
         };
         foreach ((string word, JsonNode node) in Need(beliefs, "opposites") as JsonObject ?? new JsonObject())
         {
@@ -233,7 +276,14 @@ internal sealed class NarrativeConfig
             config.Words.Add(word);
             config.Words.Add(opposite);
         }
-        string unknown = config.Events.Values.Concat(config.Interactions.Values).Select(r => r.Word).FirstOrDefault(w => !config.Opposites.ContainsKey(w));
+        string unknown = config.Events.Values.Concat(config.Interactions.Values).Select(r => r.Word)
+            .Concat(config.Regard.Values.SelectMany(r => r.Keys)).Concat(config.KindBeliefs.Keys).FirstOrDefault(w => !config.Opposites.ContainsKey(w))
+            ?? config.JobEvents.Values.FirstOrDefault(e => !config.Events.ContainsKey(e));
+        if (config.IdleJobs == null || config.IdleSamples < 1 || config.RescuedMemory.NullOrEmpty() || config.BetrayalMemory.NullOrEmpty()
+            || !config.Events.ContainsKey(Beliefs.EventIdled) || !new[] { Beliefs.Request, Beliefs.Authority, Beliefs.Social }.All(config.Regard.ContainsKey))
+        {
+            throw new InvalidDataException($"{path}: beliefs needs idle_jobs, idle_samples of 1 or more, rescued and betrayal memories, an {Beliefs.EventIdled} event and regard for request, authority and social");
+        }
         if (config.NightFrom >= config.NightTo || config.FleeJobs == null || config.FightJobs == null || unknown != null || config.Events.Values.Any(r => r.Memory.NullOrEmpty()))
         {
             throw new InvalidDataException($"{path}: night_hours must run forward, job lists must be lists and every belief rule needs a known word{(unknown == null ? "" : $" ({unknown})")} and an event memory");
@@ -255,6 +305,10 @@ internal sealed class NarrativeConfig
             || new[] { "standing", "mood", "traits", "unsure" }.Any(term => config.Terms.GetValueOrDefault(term).NullOrEmpty()))
         {
             throw new InvalidDataException($"{path}: memories needs a cap of 3 or more, a fold between 0 and 1, biography_chars of 40 or more, both precept templates and terms standing, mood, traits and unsure");
+        }
+        if (config.SenseRepeatTicks <= 0 || config.DownedMemory.NullOrEmpty() || config.Hardships.Any(h => h.Memory.NullOrEmpty() || h.Severity <= 0f))
+        {
+            throw new InvalidDataException($"{path}: senses needs repeat_hours above 0, a downed memory and a memory and a severity above 0 for every hardship");
         }
         return config;
     }
@@ -312,6 +366,7 @@ public class NarrativeComponent : GameComponent
         Counters.Clear();
         loggedDay.Clear();
         Beliefs.Reset();
+        Society.Captives.Reset();
         if (!defsChecked)
         {
             defsChecked = true;
@@ -406,7 +461,7 @@ public class NarrativeComponent : GameComponent
         return mind;
     }
 
-    internal static MindMemory Remember(Pawn pawn, string kind, string text, int importance, Pawn other)
+    internal static MindMemory Remember(Pawn pawn, string kind, string text, int importance, Pawn other, Pawn by = null)
     {
         NarrativeComponent component = Instance;
         if (component == null || pawn == null || pawn.Dead || pawn.health?.isBeingKilled == true || !pawn.RaceProps.Humanlike || text.NullOrEmpty())
@@ -415,7 +470,10 @@ public class NarrativeComponent : GameComponent
         }
         PawnMind mind = component.MindOf(pawn, true);
         mind.name = pawn.LabelShort;
-        return mind.Add(Find.TickManager.TicksGame, kind, text, Mathf.Clamp(importance, 1, 10), other?.thingIDNumber ?? -1);
+        MindMemory memory = mind.Add(Find.TickManager.TicksGame, kind, text, Mathf.Clamp(importance, 1, 10), other?.thingIDNumber ?? -1);
+        memory.by = by?.thingIDNumber ?? -1;
+        Society.Regard.Notice(pawn, mind, memory, other, by);
+        return memory;
     }
 
     public override void GameComponentTick()
@@ -462,16 +520,24 @@ public class NarrativeComponent : GameComponent
             budgetDay = day;
             budgetUsed = 0;
         }
-        foreach (Map map in Find.Maps)
+        long tracking = HookTimer.Start(Hook.Narrative);
+        try
         {
-            foreach (Pawn pawn in map.mapPawns.AllPawnsSpawned.ToList())
+            foreach (Map map in Find.Maps)
             {
-                if (pawn.RaceProps.Humanlike && !pawn.Dead)
+                foreach (Pawn pawn in map.mapPawns.AllPawnsSpawned.ToList())
                 {
-                    Track(pawn);
+                    if (pawn.RaceProps.Humanlike && !pawn.Dead)
+                    {
+                        Track(pawn);
+                    }
                 }
+                Beliefs.Sample(map, now);
             }
-            Beliefs.Sample(map, now);
+        }
+        finally
+        {
+            HookTimer.Stop(Hook.Narrative, tracking);
         }
         if (LlmClient.Outstanding > 0)
         {
@@ -491,7 +557,7 @@ public class NarrativeComponent : GameComponent
                 eventPawns.Remove(id);
                 continue;
             }
-            if (building.Elapsed.TotalMilliseconds >= config.PromptMsPerSchedule)
+            if (!Gym.GymBoot.Active && building.Elapsed.TotalMilliseconds >= config.PromptMsPerSchedule)
             {
                 return;
             }
@@ -530,7 +596,7 @@ public class NarrativeComponent : GameComponent
                 {
                     continue;
                 }
-                if (building.Elapsed.TotalMilliseconds >= config.PromptMsPerSchedule)
+                if (!Gym.GymBoot.Active && building.Elapsed.TotalMilliseconds >= config.PromptMsPerSchedule)
                 {
                     return;
                 }
@@ -552,15 +618,36 @@ public class NarrativeComponent : GameComponent
     internal void Track(Pawn pawn)
     {
         string status = Status(pawn);
-        PawnMind mind = MindOf(pawn, Held(status));
+        int now = Find.TickManager.TicksGame;
+        PawnMind mind = MindOf(pawn, true);
         if (mind == null)
         {
             return;
         }
-        if (status == StatusColonist)
+        bool colonist = status == StatusColonist;
+        if (!Society.Outsiders.Arrive(pawn, mind, status, now) && !colonist && !Society.Outsiders.Due(mind, status, now))
         {
-            Whims.Maintain(pawn, mind, Find.TickManager.TicksGame);
-            Ambitions.Maintain(pawn, mind, Find.TickManager.TicksGame);
+            return;
+        }
+        Values.Sense(pawn, now);
+        Values.Maintain(pawn, mind, now);
+        if (colonist)
+        {
+            Whims.Maintain(pawn, mind, now);
+            Ambitions.Maintain(pawn, mind, now);
+        }
+        else
+        {
+            Society.Visitors.Sense(pawn, mind, now);
+        }
+        InnerLife.Maintain(pawn, mind, now, colonist);
+        if (Society.Captives.Held(pawn))
+        {
+            Society.Captives.Think(pawn, mind, now);
+        }
+        else
+        {
+            Society.Captives.Release(pawn, mind);
         }
         if (mind.status != status)
         {
@@ -698,7 +785,7 @@ public class NarrativeComponent : GameComponent
         return outcome;
     }
 
-    private static void FoldAtCap(PawnMind mind)
+    internal static void FoldAtCap(PawnMind mind)
     {
         NarrativeConfig config = NarrativeConfig.Current;
         if (mind != null && mind.memories.Count >= config.MemoryCap)
@@ -884,6 +971,10 @@ public class NarrativeComponent : GameComponent
         {
             axes[a] += mind.bias[a];
         }
+        for (int a = 0; a < axes.Length && a < mind.drift.Count; a++)
+        {
+            axes[a] += mind.drift[a];
+        }
     }
 
     internal static float WorkGoalWeight(Pawn pawn, WorkTypeDef work)
@@ -903,26 +994,6 @@ public class NarrativeComponent : GameComponent
             }
         }
         return total;
-    }
-
-    internal static List<MindGoal> BuildWishes(Map map)
-    {
-        var wishes = new List<MindGoal>();
-        NarrativeComponent component = Instance;
-        if (component == null)
-        {
-            return wishes;
-        }
-        int now = Find.TickManager.TicksGame;
-        foreach (Pawn pawn in ColonyNeeds.ColonistsOf(map))
-        {
-            PawnMind mind = component.MindOf(pawn.thingIDNumber);
-            if (mind != null)
-            {
-                wishes.AddRange(mind.goals.Where(g => g.kind == "build" && !g.fulfilled && g.Active(now) && BuildPlanner.WishTargets.Contains(g.target)));
-            }
-        }
-        return wishes.OrderByDescending(g => g.weight).ToList();
     }
 
     public override void ExposeData()

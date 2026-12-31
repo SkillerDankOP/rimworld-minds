@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -7,10 +8,12 @@ namespace WaylithMinds.Colony;
 
 internal static class Stage
 {
-    private const string Progress = "progress";
+    private static readonly Dictionary<int, (int stage, int tick)> cache = new();
 
-    private static int stage = -1;
-    private static int stageTick = -1;
+    static Stage()
+    {
+        GameReset.Register(cache.Clear);
+    }
 
     internal static int Max => Math.Max(1, PlannerWeights.Stage.MaxStage);
 
@@ -25,23 +28,27 @@ internal static class Stage
         {
             return 0;
         }
-        if (stageTick >= 0 && stage >= 0 && now - stageTick < GenDate.TicksPerHour)
+        if (cache.TryGetValue(map.uniqueID, out (int stage, int tick) cached) && now - cached.tick < GenDate.TicksPerHour)
         {
-            return stage;
+            return cached.stage;
         }
-        stageTick = now;
+        int stage = Measure(map, now);
+        cache[map.uniqueID] = (stage, now);
+        return stage;
+    }
+
+    private static int Measure(Map map, int now)
+    {
         StageWeights weights = PlannerWeights.Stage;
         if (now < weights.QuietDays * GenDate.TicksPerDay)
         {
-            stage = 0;
-            return stage;
+            return 0;
         }
         float wealth = map.wealthWatcher?.WealthTotal ?? 0f;
         int colonists = ColonyNeeds.ColonistsOf(map).Count;
         int byWealth = (int)(wealth / Math.Max(1f, weights.WealthPerStage));
         int bySize = colonists / Math.Max(1, weights.ColonistsPerStage);
-        stage = Mathf.Clamp(Math.Min(byWealth, bySize), 0, Max);
-        return stage;
+        return Mathf.Clamp(Math.Min(byWealth, bySize), 0, Max);
     }
 
     internal static int Reached(ColonyMindComponent state, Map map, int now)
@@ -59,35 +66,23 @@ internal static class Stage
         return state.stageReached;
     }
 
-    internal static float Threshold(string kind, float threshold)
+    internal static float Threshold(Map map, string kind, float threshold)
     {
         if (!PlannerWeights.Concern.Progress.TryGetValue(kind, out float weight) || weight <= 0f)
         {
             return threshold;
         }
-        return threshold + PlannerWeights.Stage.ThresholdStep * Current(kind) * weight;
+        return threshold + PlannerWeights.Stage.ThresholdStep * Of(map) * weight;
     }
 
-    internal static float Ambition()
+    internal static float Ambition(Map map)
     {
         float ceiling = PlannerWeights.Stage.AmbitionCeiling;
-        return Math.Min(ceiling, PlannerWeights.Stage.AmbitionPerStage * Current(Progress));
+        return Math.Min(ceiling, PlannerWeights.Stage.AmbitionPerStage * Of(map));
     }
 
     internal static float IdleBonus(float idleHours)
     {
         return Math.Min(PlannerWeights.Stage.AmbitionCeiling, idleHours / Math.Max(0.5f, PlannerWeights.Stage.IdleHoursPerPoint));
-    }
-
-    private static int Current(string kind)
-    {
-        Map map = Find.AnyPlayerHomeMap;
-        return map == null ? 0 : Of(map);
-    }
-
-    internal static void Reset()
-    {
-        stage = -1;
-        stageTick = -1;
     }
 }

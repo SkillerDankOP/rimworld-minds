@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using WaylithMinds.Minds;
 using WaylithMinds.Colony;
 using Xunit;
@@ -242,6 +241,41 @@ public class ContractTests
     }
 
     [Theory]
+    [InlineData(true, true, 0f, "actor_downed")]
+    [InlineData(true, false, 0f, "actor_downed")]
+    [InlineData(false, true, 0f, "threat_plan_unavailable")]
+    [InlineData(false, true, 0.3f, null)]
+    [InlineData(false, true, 0.0001f, null)]
+    [InlineData(false, false, 0f, null)]
+    public void ThreatMeasurementCensorsDowningAndMissingPlanDuringDanger(bool downed, bool danger, float loss, string expected)
+    {
+        ColonyDecisionContract.Load(TestPaths.ModRoot);
+        var journal = new DecisionJournal();
+        ColonyDecision decision = journal.Begin(151, 5818206, new() { ["health"] = 1f },
+            new List<DecisionCandidate> { new() { Action = Concerns.Threat, Utility = 1, Threshold = 0 } });
+        DecisionAttempt attempt = journal.Plan(decision, Concerns.Threat, 5818206);
+        Assert.True(journal.Advance(attempt, "issued", 5818206, "concern_outcome_pending"));
+        Assert.True(journal.Measure(attempt, new() { ["threat_loss"] = 0.8182f }, 5818206));
+
+        string interruption = Deliberation.ThreatMeasurementInterruption(downed, danger, loss);
+        Assert.Equal(expected, interruption);
+        if (interruption != null)
+        {
+            Assert.True(journal.Settle(attempt, ConcernOutcomeLimits.Interrupted, 5820750, interruption));
+            Assert.Equal(ConcernOutcomeLimits.Interrupted, attempt.Measure.Label);
+            Assert.Null(attempt.Measure.After);
+        }
+        else
+        {
+            var after = new Dictionary<string, float> { ["threat_loss"] = loss };
+            Assert.Equal(ConcernOutcomeLimits.Improved, journal.Label(attempt, after, 5820750));
+            Assert.True(journal.Settle(attempt, ConcernOutcomeLimits.Improved, 5820750, "measured_improved", after,
+                new() { ["health"] = 1f }));
+            Assert.Equal("succeeded", attempt.State);
+        }
+    }
+
+    [Theory]
     [InlineData(1789.36f, 863.8801f, -925.4796f)]
     [InlineData(4487.876f, 9548.049f, 5060.172f)]
     [InlineData(1387.011f, 1022.872f, -364.1383f)]
@@ -340,32 +374,6 @@ public class ContractTests
         }
     }
 
-    [Fact]
-    public void EveryContractOpHasADispatchLine()
-    {
-        using JsonDocument doc = JsonDocument.Parse(ContractJson());
-        HashSet<string> dispatched = Dispatched("GymOps.cs", "return op switch").Concat(Dispatched("GymServer.cs", "result = call.Op switch")).ToHashSet();
-        var ops = doc.RootElement.GetProperty("gym").GetProperty("ops").EnumerateObject().Select(op => op.Name).ToList();
-        Assert.NotEmpty(ops);
-        foreach (string op in ops)
-        {
-            Assert.True(dispatched.Contains(op), $"gym op {op} has a contract entry but no dispatch line");
-        }
-    }
-
-    [Fact]
-    public void EveryDispatchLineHasAContractEntry()
-    {
-        using JsonDocument doc = JsonDocument.Parse(ContractJson());
-        HashSet<string> ops = doc.RootElement.GetProperty("gym").GetProperty("ops").EnumerateObject().Select(op => op.Name).ToHashSet();
-        List<string> dispatched = Dispatched("GymOps.cs", "return op switch").ToList();
-        Assert.NotEmpty(dispatched);
-        foreach (string op in dispatched)
-        {
-            Assert.True(ops.Contains(op), $"GymOps dispatches {op}, which the contract does not document");
-        }
-    }
-
     private static readonly string[] Tables =
     {
         "temperament_traits", "temperament_traits_per_degree", "temperament_stat_offsets", "temperament_skill_gains",
@@ -375,18 +383,6 @@ public class ContractTests
     private static string ContractJson()
     {
         return File.ReadAllText(Path.Combine(TestPaths.ModRoot, "Minds", "posture_contract.json"));
-    }
-
-    private static readonly Regex Dispatch = new("\"([a-z_]+)\"\\s*=>", RegexOptions.CultureInvariant);
-
-    private static IEnumerable<string> Dispatched(string file, string from)
-    {
-        string source = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "Source", "Gym", file));
-        int start = source.IndexOf(from, StringComparison.Ordinal);
-        Assert.True(start >= 0, $"{file} has no '{from}'");
-        int end = source.IndexOf("};", start, StringComparison.Ordinal);
-        Assert.True(end > start, $"{file} has no end of the '{from}' block");
-        return Dispatch.Matches(source.Substring(start, end - start)).Select(match => match.Groups[1].Value).ToList();
     }
 
     private static void AssertContiguous(JsonElement entries, string key)

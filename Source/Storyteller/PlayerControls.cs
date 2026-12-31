@@ -41,25 +41,6 @@ internal static class PlayerControls
     internal static int ScopeDepth;
     internal static long Refusals;
     internal static Rect TableRect;
-    internal static Rect DropRect;
-    internal static long DropButtons;
-    internal static readonly List<Rect> DropRects = new();
-    internal static readonly Dictionary<string, Rect> ModButtons = new();
-    internal static readonly Dictionary<string, long> ModButtonDraws = new();
-    internal static Rect MedicalCareRect;
-    internal static Rect SelfTendRect;
-    internal static Rect RefuelToggleRect;
-    internal static Rect FuelBarRect;
-    internal static int FuelGizmoThing = -1;
-    internal static Rect HostilityRect;
-    internal static int HostilityPawn = -1;
-    internal static Rect TabScreenRect;
-    internal static InspectTabBase ForcedTab;
-    internal static readonly Dictionary<(string worker, string column, int pawn), Rect> Cells = new();
-    internal static readonly Dictionary<(string worker, string column, int pawn), Rect> Drawn = new();
-    internal static long TableDraws;
-    internal static long CellDraws;
-    internal static readonly Dictionary<string, long> TabDraws = new();
 
     internal static bool Locked => StorytellerMode.Active && ScopeDepth > 0;
 
@@ -396,17 +377,7 @@ internal static class PlayerControlsTablePatch
     private static void Prefix(PawnTable __instance, Vector2 position, out ScopeState __state)
     {
         __state = new ScopeState { Open = PlayerControls.InertTable };
-        PlayerControls.TableDraws++;
         PlayerControls.TableRect = UI.GUIToScreenRect(new Rect(position.x, position.y, __instance.Size.x, __instance.Size.y));
-        if (GymBoot.Active && Event.current?.type != EventType.Layout)
-        {
-            PlayerControls.Cells.Clear();
-            foreach (KeyValuePair<(string worker, string column, int pawn), Rect> pair in PlayerControls.Drawn)
-            {
-                PlayerControls.Cells[pair.Key] = pair.Value;
-            }
-            PlayerControls.Drawn.Clear();
-        }
         if (__state.Open)
         {
             PlayerControls.Enter();
@@ -431,57 +402,11 @@ internal static class PlayerControlsTablePatch
 }
 
 [StaticConstructorOnStartup]
-internal static class PlayerControlsCellPatches
-{
-    static PlayerControlsCellPatches()
-    {
-        if (!GymBoot.Active)
-        {
-            return;
-        }
-        int patched = 0;
-        foreach (Type type in GenTypes.AllTypes)
-        {
-            if (type == null || type.ContainsGenericParameters || !typeof(PawnColumnWorker).IsAssignableFrom(type))
-            {
-                continue;
-            }
-            MethodInfo method;
-            try
-            {
-                method = AccessTools.DeclaredMethod(type, "DoCell", new[] { typeof(Rect), typeof(Pawn), typeof(PawnTable) });
-            }
-            catch (Exception e)
-            {
-                Log.Warning($"{MindsMod.Tag} no cell record on {type.FullName}: {e.Message}");
-                continue;
-            }
-            if (method == null || method.IsAbstract)
-            {
-                continue;
-            }
-            MindsMod.Harmony.Patch(method, prefix: new HarmonyMethod(AccessTools.Method(typeof(PlayerControlsCellPatches), nameof(DoCellPrefix))));
-            patched++;
-        }
-        Log.Message($"{MindsMod.Tag} read-only scope records {patched} pawn column cells");
-    }
-
-    private static void DoCellPrefix(PawnColumnWorker __instance, Rect rect, Pawn pawn)
-    {
-        PlayerControls.CellDraws++;
-        if (pawn == null || !GymBoot.Active)
-        {
-            return;
-        }
-        PlayerControls.Drawn[(__instance.GetType().Name, __instance.def?.defName, pawn.thingIDNumber)] = UI.GUIToScreenRect(rect);
-    }
-}
-
-[StaticConstructorOnStartup]
 internal static class PlayerControlsScopePatches
 {
     static PlayerControlsScopePatches()
     {
+        GymBoot.PatchControls?.Invoke();
         Harmony harmony = MindsMod.Harmony;
         MethodInfo windowPrefix = AccessTools.Method(typeof(PlayerControlsScopePatches), nameof(WindowPrefix));
         MethodInfo windowPostfix = AccessTools.Method(typeof(PlayerControlsScopePatches), nameof(WindowPostfix));
@@ -537,12 +462,6 @@ internal static class PlayerControlsScopePatches
 
     private static void WindowPostfix(Rect __0, ScopeState __state)
     {
-        if (PlayerControls.ForcedTab != null)
-        {
-            InspectTabBase forced = PlayerControls.ForcedTab;
-            PlayerControls.ForcedTab = null;
-            forced.DoTabGUI();
-        }
         if (__state.Open)
         {
             PlayerControls.DrawReadOnly(__0);
@@ -553,10 +472,6 @@ internal static class PlayerControlsScopePatches
     [HarmonyPriority(Priority.First)]
     private static void TabPrefix(object __instance, out ScopeState __state)
     {
-        if (__instance is ITab_Pawn_Gear)
-        {
-            PlayerControls.DropRects.Clear();
-        }
         __state = new ScopeState { Open = PlayerControls.LocksInspectTabs, Rect = PlayerControls.TabGuiRect(__instance) };
         if (__state.Open)
         {
@@ -564,15 +479,8 @@ internal static class PlayerControlsScopePatches
         }
     }
 
-    private static void TabPostfix(object __instance, ScopeState __state)
+    private static void TabPostfix(ScopeState __state)
     {
-        string name = __instance.GetType().Name;
-        PlayerControls.TabDraws.TryGetValue(name, out long count);
-        PlayerControls.TabDraws[name] = count + 1;
-        if (GymBoot.Active)
-        {
-            PlayerControls.TabScreenRect = UI.GUIToScreenRect(__state.Rect);
-        }
         if (__state.Open)
         {
             PlayerControls.DrawReadOnly(__state.Rect);
@@ -620,35 +528,6 @@ internal static class PlayerControlsBillsPatch
         {
             PlayerControls.Leave();
         }
-    }
-}
-
-[HarmonyPatch(typeof(ITab_Pawn_Gear), "DrawThingRow")]
-internal static class PlayerControlsGearRowPatch
-{
-    private static void Prefix(ref float y, float width)
-    {
-        PlayerControls.DropRect = UI.GUIToScreenRect(new Rect(width - 48f, y, 24f, 24f));
-    }
-}
-
-[HarmonyPatch]
-internal static class PlayerControlsDropButtonPatch
-{
-    private static MethodBase TargetMethod()
-    {
-        return AccessTools.Method(typeof(Widgets), "ButtonImage", new[] { typeof(Rect), typeof(Texture2D), typeof(Color), typeof(Color), typeof(bool), typeof(string) });
-    }
-
-    private static void Prefix(Rect butRect, Texture2D tex)
-    {
-        if (tex != TexButton.Drop)
-        {
-            return;
-        }
-        PlayerControls.DropButtons++;
-        PlayerControls.DropRect = UI.GUIToScreenRect(butRect);
-        PlayerControls.DropRects.Add(PlayerControls.DropRect);
     }
 }
 
@@ -709,155 +588,6 @@ internal static class PlayerControlsReverseGizmoPatch
         }
         __result.Disabled = true;
         __result.disabledReason = "Minds_StorytellerNoGizmo".Translate().Resolve();
-    }
-}
-
-[StaticConstructorOnStartup]
-internal static class PlayerControlsModButtonPatches
-{
-    static PlayerControlsModButtonPatches()
-    {
-        if (!GymBoot.Active)
-        {
-            return;
-        }
-        var record = new HarmonyMethod(AccessTools.Method(typeof(PlayerControlsModButtonPatches), nameof(Record)));
-        int patched = 0;
-        foreach (string name in new[] { "NiceInventoryTab.InventoryItem", "NiceInventoryTab.EquippedItem", "NiceInventoryTab.ApparelGridSlot" })
-        {
-            Type type = GenTypes.GetTypeInAnyAssembly(name);
-            MethodInfo method = type == null ? null : AccessTools.Method(type, "DrawWhiteButton", new[] { typeof(Rect), typeof(Action<Rect>), typeof(Texture2D), typeof(bool) });
-            if (method == null)
-            {
-                continue;
-            }
-            MindsMod.Harmony.Patch(method, prefix: record);
-            patched++;
-        }
-        if (patched > 0)
-        {
-            Log.Message($"{MindsMod.Tag} read-only scope records {patched} inventory tab button helpers");
-        }
-    }
-
-    private static void Record(Rect rect, Texture2D tex)
-    {
-        string name = tex == null ? "none" : tex.name;
-        Rect screen = UI.GUIToScreenRect(rect);
-        PlayerControls.ModButtons[name] = screen;
-        PlayerControls.ModButtonDraws.TryGetValue(name, out long count);
-        PlayerControls.ModButtonDraws[name] = count + 1;
-    }
-}
-
-[StaticConstructorOnStartup]
-internal static class PlayerControlsHealthPatches
-{
-    static PlayerControlsHealthPatches()
-    {
-        if (!GymBoot.Active)
-        {
-            return;
-        }
-        MethodInfo care = AccessTools.Method(typeof(MedicalCareUtility), "MedicalCareSelectButton", new[] { typeof(Rect), typeof(Pawn) });
-        if (care != null)
-        {
-            MindsMod.Harmony.Patch(care, prefix: new HarmonyMethod(AccessTools.Method(typeof(PlayerControlsHealthPatches), nameof(CarePrefix))));
-        }
-        MethodInfo selfTend = AccessTools.Method(typeof(Widgets), "Checkbox",
-            new[] { typeof(float), typeof(float), typeof(bool).MakeByRefType(), typeof(float), typeof(bool), typeof(bool), typeof(Texture2D), typeof(Texture2D) });
-        if (selfTend != null)
-        {
-            MindsMod.Harmony.Patch(selfTend, prefix: new HarmonyMethod(AccessTools.Method(typeof(PlayerControlsHealthPatches), nameof(SelfTendPrefix))));
-        }
-        Type niceOverview = GenTypes.GetTypeInAnyAssembly("NiceHealthTab.OverviewTabWidget");
-        MethodInfo niceRow = niceOverview == null ? null : AccessTools.Method(niceOverview, "DrawSelfTendRow", new[] { typeof(Rect), typeof(float).MakeByRefType() });
-        niceRowRect = niceOverview == null ? null : AccessTools.Method(niceOverview, "RowRect", new[] { typeof(Rect), typeof(float) });
-        if (niceRow != null && niceRowRect != null)
-        {
-            MindsMod.Harmony.Patch(niceRow, prefix: new HarmonyMethod(AccessTools.Method(typeof(PlayerControlsHealthPatches), nameof(NiceSelfTendPrefix))));
-        }
-    }
-
-    private static MethodInfo niceRowRect;
-
-    private static void NiceSelfTendPrefix(Rect rect, float curY)
-    {
-        if (GymBoot.Active)
-        {
-            PlayerControls.SelfTendRect = UI.GUIToScreenRect((Rect)niceRowRect.Invoke(null, new object[] { rect, curY }));
-        }
-    }
-
-    private static void CarePrefix(Rect rect)
-    {
-        if (GymBoot.Active)
-        {
-            PlayerControls.MedicalCareRect = UI.GUIToScreenRect(rect);
-        }
-    }
-
-    private static void SelfTendPrefix(float x, float y, ref bool checkOn, float size)
-    {
-        if (GymBoot.Active && Current.ProgramState == ProgramState.Playing && Find.Selector.SingleSelectedThing is Pawn { playerSettings: not null } pawn
-            && System.Runtime.CompilerServices.Unsafe.AreSame(ref checkOn, ref pawn.playerSettings.selfTend))
-        {
-            PlayerControls.SelfTendRect = UI.GUIToScreenRect(new Rect(x, y, size, size));
-        }
-    }
-}
-
-[StaticConstructorOnStartup]
-internal static class PlayerControlsProbePatches
-{
-    static PlayerControlsProbePatches()
-    {
-        if (!GymBoot.Active)
-        {
-            return;
-        }
-        Harmony harmony = MindsMod.Harmony;
-        MethodInfo header = AccessTools.DeclaredMethod(typeof(Gizmo_SetFuelLevel), "DrawHeader");
-        if (header != null)
-        {
-            harmony.Patch(header, prefix: new HarmonyMethod(typeof(PlayerControlsProbePatches), nameof(FuelHeaderPrefix)));
-        }
-        MethodInfo slider = AccessTools.DeclaredMethod(typeof(Gizmo_Slider), nameof(Gizmo.GizmoOnGUI), new[] { typeof(Vector2), typeof(float), typeof(GizmoRenderParms) });
-        if (slider != null)
-        {
-            harmony.Patch(slider, postfix: new HarmonyMethod(typeof(PlayerControlsProbePatches), nameof(SliderPostfix)));
-        }
-        MethodInfo response = AccessTools.Method(typeof(HostilityResponseModeUtility), nameof(HostilityResponseModeUtility.DrawResponseButton));
-        if (response != null)
-        {
-            harmony.Patch(response, prefix: new HarmonyMethod(typeof(PlayerControlsProbePatches), nameof(ResponsePrefix)));
-        }
-    }
-
-    private static void FuelHeaderPrefix(Rect headerRect, CompRefuelable ___refuelable)
-    {
-        if (GymBoot.Active && ___refuelable?.Props.showAllowAutoRefuelToggle == true)
-        {
-            PlayerControls.RefuelToggleRect = UI.GUIToScreenRect(new Rect(headerRect.xMax - 24f, headerRect.y, 24f, 24f));
-            PlayerControls.FuelGizmoThing = ___refuelable.parent?.thingIDNumber ?? -1;
-        }
-    }
-
-    private static void SliderPostfix(Gizmo_Slider __instance, Rect ___barRect)
-    {
-        if (GymBoot.Active && __instance is Gizmo_SetFuelLevel)
-        {
-            PlayerControls.FuelBarRect = UI.GUIToScreenRect(___barRect);
-        }
-    }
-
-    private static void ResponsePrefix(Rect rect, Pawn pawn, bool paintable)
-    {
-        if (GymBoot.Active && !paintable && pawn != null)
-        {
-            PlayerControls.HostilityRect = UI.GUIToScreenRect(rect);
-            PlayerControls.HostilityPawn = pawn.thingIDNumber;
-        }
     }
 }
 

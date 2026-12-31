@@ -5,6 +5,7 @@ using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
+using WaylithMinds.Narrative;
 
 namespace WaylithMinds.Colony;
 
@@ -172,12 +173,7 @@ internal static class Authority
                 return new Holder { Pawn = pawn, Role = role };
             }
         }
-        Pawn best = colonists
-            .Where(pawn => Able(pawn) && pawn.workSettings?.EverWork == true && !pawn.WorkTypeIsDisabled(work))
-            .OrderBy(pawn => pawn.health.HasHediffsNeedingTend() ? 1 : 0)
-            .ThenByDescending(pawn => Skill(pawn, work))
-            .ThenBy(pawn => pawn.thingIDNumber)
-            .FirstOrDefault();
+        Pawn best = PawnPick.Best(colonists, work);
         return best == null ? null : new Holder { Pawn = best };
     }
 
@@ -226,14 +222,40 @@ internal static class Authority
 
     internal static float Regard(Pawn pawn, List<Pawn> colonists)
     {
+        return Regard(pawn, colonists, out _, out _);
+    }
+
+    internal static float Regard(Pawn pawn, List<Pawn> colonists, out Pawn holder, out MindBelief strongest)
+    {
+        holder = null;
+        strongest = null;
         List<Pawn> others = colonists.Where(other => other != pawn && other.relations != null).ToList();
-        return others.Count == 0 ? 0f : (float)others.Average(other => other.relations.OpinionOf(pawn));
+        if (others.Count == 0)
+        {
+            return 0f;
+        }
+        float sum = 0f;
+        float best = 0f;
+        foreach (Pawn other in others)
+        {
+            float belief = Beliefs.Regard(other, pawn, Beliefs.Authority, out MindBelief held);
+            sum += other.relations.OpinionOf(pawn) + belief;
+            if (held != null && Math.Abs(belief) > Math.Abs(best))
+            {
+                best = belief;
+                holder = other;
+                strongest = held;
+            }
+        }
+        return sum / others.Count;
     }
 
     internal static string Standing(Pawn pawn, List<Pawn> colonists)
     {
         int social = pawn.skills?.GetSkill(SkillDefOf.Social).Level ?? 0;
-        return "Minds_SpeakerStanding".Translate(social, Regard(pawn, colonists).ToString("+0;-0;0", CultureInfo.InvariantCulture)).Resolve();
+        float regard = Regard(pawn, colonists, out Pawn holder, out MindBelief strongest);
+        string standing = "Minds_SpeakerStanding".Translate(social, regard.ToString("+0;-0;0", CultureInfo.InvariantCulture)).Resolve();
+        return strongest == null ? standing : "Minds_RequestWhyMind".Translate(standing, Beliefs.Why(holder, strongest)).Resolve();
     }
 
     internal static List<Dictionary<string, object>> Report(Map map)
@@ -249,5 +271,38 @@ internal static class Authority
             }
         }
         return holders;
+    }
+}
+
+internal static class PawnPick
+{
+    internal static bool Fits(Pawn pawn, WorkTypeDef work)
+    {
+        return Authority.Able(pawn) && pawn.workSettings?.EverWork == true && !pawn.WorkTypeIsDisabled(work) && !pawn.Drafted && pawn.CurJob?.playerForced != true;
+    }
+
+    internal static IEnumerable<Pawn> Ranked(IEnumerable<Pawn> pawns, WorkTypeDef work, IntVec3? near = null)
+    {
+        return pawns.Where(pawn => Fits(pawn, work))
+            .OrderBy(pawn => pawn.health.HasHediffsNeedingTend() ? 1 : 0)
+            .ThenByDescending(pawn => Authority.Skill(pawn, work))
+            .ThenByDescending(pawn => Passion(pawn, work))
+            .ThenBy(pawn => near.HasValue ? pawn.Position.DistanceToSquared(near.Value) : 0)
+            .ThenBy(pawn => Deliberation.Idle(pawn) ? 0 : 1)
+            .ThenBy(pawn => pawn.thingIDNumber);
+    }
+
+    internal static Pawn Best(IEnumerable<Pawn> pawns, WorkTypeDef work, IntVec3? near = null)
+    {
+        return Ranked(pawns, work, near).FirstOrDefault();
+    }
+
+    private static int Passion(Pawn pawn, WorkTypeDef work)
+    {
+        if (pawn.skills == null || work.relevantSkills.NullOrEmpty())
+        {
+            return 0;
+        }
+        return work.relevantSkills.Max(skill => (int)pawn.skills.GetSkill(skill).passion);
     }
 }

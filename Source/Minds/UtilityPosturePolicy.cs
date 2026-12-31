@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
 using UnityEngine;
 using Verse;
 
@@ -5,113 +10,105 @@ namespace WaylithMinds.Minds;
 
 internal sealed class UtilityPosturePolicy : IPosturePolicy
 {
-    private const float TendPain = 0.4f;
-    private const float Suppressed = -20f;
+    private const string Bias = "bias";
 
-    private readonly struct Signals
+    private static readonly string[] SignalNames =
     {
-        internal readonly float LostHealth;
-        internal readonly float Pain;
-        internal readonly float Bleeding;
-        internal readonly float Lameness;
-        internal readonly float Ranged;
-        internal readonly float Melee;
-        internal readonly float Cover;
-        internal readonly float CoverAhead;
-        internal readonly float EnemyFar;
-        internal readonly float Advantage;
-        internal readonly float Outnumbered;
-        internal readonly float AlliesClose;
-        internal readonly float AlliesLost;
-        internal readonly float UnderFire;
-        internal readonly float BreakDeficit;
-        internal readonly float Bravery;
-        internal readonly float Aggression;
-        internal readonly float SelfPreservation;
-        internal readonly float Loyalty;
-        internal readonly float PainTolerance;
-        internal readonly float Recklessness;
-        internal readonly float Discipline;
-        internal readonly bool CanTend;
+        "lost_health", "pain", "bleeding", "lameness", "ranged", "melee", "cover", "cover_ahead", "enemy_far", "advantage", "outnumbered",
+        "allies_lost", "under_fire", "break_deficit", "loyal_allies_close", "bravery", "aggression", "self_preservation", "recklessness", "discipline",
+    };
 
-        internal Signals(float[] o)
+    private static float painToleranceRelief;
+    private static float tendPain;
+    private static float suppressed;
+    private static float[] biases;
+    private static (int signal, float weight)[][] weights;
+
+    internal static void Load(string modRoot)
+    {
+        string path = Path.Combine(modRoot, "Minds", "posture_utility.json");
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+        JsonElement root = doc.RootElement;
+        painToleranceRelief = root.GetProperty("pain_tolerance_relief").GetSingle();
+        tendPain = root.GetProperty("tend_pain").GetSingle();
+        suppressed = root.GetProperty("suppressed").GetSingle();
+        Resolve.Load(root.GetProperty("resolve"), path);
+        var loadedBiases = new float[PostureContract.ActionCount];
+        var loadedWeights = new (int, float)[PostureContract.ActionCount][];
+        for (int a = 0; a < loadedBiases.Length; a++)
         {
-            LostHealth = 1f - o[ObsIndex.Hp];
-            Bravery = o[ObsIndex.Bravery];
-            Aggression = o[ObsIndex.Aggression];
-            SelfPreservation = o[ObsIndex.SelfPreservation];
-            Loyalty = o[ObsIndex.Loyalty];
-            PainTolerance = o[ObsIndex.PainTolerance];
-            Recklessness = o[ObsIndex.Recklessness];
-            Discipline = o[ObsIndex.Discipline];
-            Pain = o[ObsIndex.Pain] * (1f - 0.5f * PainTolerance);
-            Bleeding = o[ObsIndex.Bleed];
-            Lameness = 1f - o[ObsIndex.Moving];
-            Ranged = o[ObsIndex.IsRanged];
-            Melee = 1f - Ranged;
-            Cover = o[ObsIndex.OwnCover];
-            CoverAhead = Mathf.Max(0f, o[ObsIndex.BestCoverNear] - Cover);
-            EnemyFar = o[ObsIndex.NearestEnemyDist];
-            Advantage = o[ObsIndex.AlliesNear25] - o[ObsIndex.EnemiesNear25];
-            Outnumbered = Mathf.Max(0f, -Advantage);
-            AlliesClose = o[ObsIndex.AlliesNear10];
-            AlliesLost = o[ObsIndex.AlliesLostFrac];
-            UnderFire = o[ObsIndex.UnderFire];
-            BreakDeficit = Mathf.Max(0f, -o[ObsIndex.BreakMargin]);
-            CanTend = (o[ObsIndex.Bleed] > 0f || o[ObsIndex.Pain] > TendPain) && o[ObsIndex.EnemiesNear10] <= 0f;
+            loadedBiases[a] = suppressed;
         }
+        foreach (JsonProperty action in root.GetProperty("scores").EnumerateObject())
+        {
+            int index = Array.IndexOf(PostureContract.ActionNames, action.Name);
+            if (index < 0 || !action.Value.TryGetProperty(Bias, out JsonElement bias))
+            {
+                throw new InvalidDataException($"{path}: scores.{action.Name} is no contract action or has no bias");
+            }
+            loadedBiases[index] = bias.GetSingle();
+            var terms = new List<(int, float)>();
+            foreach (JsonProperty term in action.Value.EnumerateObject().Where(t => t.Name != Bias))
+            {
+                int signal = Array.IndexOf(SignalNames, term.Name);
+                if (signal < 0)
+                {
+                    throw new InvalidDataException($"{path}: scores.{action.Name}.{term.Name} is no signal");
+                }
+                terms.Add((signal, term.Value.GetSingle()));
+            }
+            loadedWeights[index] = terms.ToArray();
+        }
+        biases = loadedBiases;
+        weights = loadedWeights;
+    }
+
+    private static float[] Signals(float[] o)
+    {
+        var s = new float[SignalNames.Length];
+        float ranged = o[ObsIndex.IsRanged];
+        float advantage = o[ObsIndex.AlliesNear25] - o[ObsIndex.EnemiesNear25];
+        s[0] = 1f - o[ObsIndex.Hp];
+        s[1] = o[ObsIndex.Pain] * (1f - painToleranceRelief * o[ObsIndex.PainTolerance]);
+        s[2] = o[ObsIndex.Bleed];
+        s[3] = 1f - o[ObsIndex.Moving];
+        s[4] = ranged;
+        s[5] = 1f - ranged;
+        s[6] = o[ObsIndex.OwnCover];
+        s[7] = Mathf.Max(0f, o[ObsIndex.BestCoverNear] - o[ObsIndex.OwnCover]);
+        s[8] = o[ObsIndex.NearestEnemyDist];
+        s[9] = advantage;
+        s[10] = Mathf.Max(0f, -advantage);
+        s[11] = o[ObsIndex.AlliesLostFrac];
+        s[12] = o[ObsIndex.UnderFire];
+        s[13] = Mathf.Max(0f, -o[ObsIndex.BreakMargin]);
+        s[14] = o[ObsIndex.Loyalty] * o[ObsIndex.AlliesNear10];
+        s[15] = o[ObsIndex.Bravery];
+        s[16] = o[ObsIndex.Aggression];
+        s[17] = o[ObsIndex.SelfPreservation];
+        s[18] = o[ObsIndex.Recklessness];
+        s[19] = o[ObsIndex.Discipline];
+        return s;
     }
 
     public int Decide(float[] obs, Pawn pawn)
     {
-        var s = new Signals(obs);
+        float[] s = Signals(obs);
         var scores = new float[PostureContract.ActionCount];
-        scores[PostureContract.Hold] = Hold(s);
-        scores[PostureContract.Advance] = Advance(s);
-        scores[PostureContract.Charge] = Charge(s);
-        scores[PostureContract.Fallback] = Fallback(s);
-        scores[PostureContract.Flee] = Flee(s);
-        scores[PostureContract.HideTend] = HideTend(s);
-        scores[PostureContract.Rescue] = Suppressed;
-        scores[PostureContract.Focus] = Suppressed;
-        return PosturePolicies.Sample(PosturePolicies.ApplyStickiness(scores, pawn, PostureContract.StickinessLogit), pawn);
-    }
-
-    private static float Hold(in Signals s)
-    {
-        return 0.5f + 1.2f * s.Cover + 0.6f * s.Ranged - 0.6f * s.Melee + 0.5f * s.Discipline;
-    }
-
-    private static float Advance(in Signals s)
-    {
-        return 0.6f * s.Aggression + 0.5f * s.Bravery + 1.5f * s.Advantage + 1.0f * s.CoverAhead + 0.3f * s.Ranged + 0.5f * s.EnemyFar
-            - 1.0f * s.LostHealth - 0.4f * s.UnderFire;
-    }
-
-    private static float Charge(in Signals s)
-    {
-        return 1.5f * s.Melee - 1.0f * s.Ranged + 0.7f * s.Aggression + 0.6f * s.Recklessness + 0.5f * s.Advantage
-            - 2.0f * s.LostHealth - 0.8f * s.EnemyFar;
-    }
-
-    private static float Fallback(in Signals s)
-    {
-        return -0.5f + 1.5f * s.LostHealth + 1.0f * s.Pain + 0.8f * s.UnderFire + 1.0f * s.Outnumbered + 0.7f * s.SelfPreservation
-            - 0.3f * s.Bravery;
-    }
-
-    private static float Flee(in Signals s)
-    {
-        return -2.0f + 2.0f * s.LostHealth + 3.0f * s.Bleeding + 1.5f * s.AlliesLost + 1.0f * s.SelfPreservation + 2.0f * s.BreakDeficit
-            - 0.8f * s.Bravery - 0.8f * s.Loyalty * s.AlliesClose - 0.5f * s.Discipline;
-    }
-
-    private static float HideTend(in Signals s)
-    {
-        if (!s.CanTend)
+        for (int a = 0; a < scores.Length; a++)
         {
-            return Suppressed;
+            float score = biases[a];
+            foreach ((int signal, float weight) in weights[a] ?? Array.Empty<(int, float)>())
+            {
+                score += weight * s[signal];
+            }
+            scores[a] = score;
         }
-        return -1.0f + 3.0f * s.Bleeding + 1.0f * s.Pain + 1.5f * s.Lameness + 0.3f * s.SelfPreservation;
+        bool canTend = (obs[ObsIndex.Bleed] > 0f || obs[ObsIndex.Pain] > tendPain) && obs[ObsIndex.EnemiesNear10] <= 0f;
+        if (!canTend)
+        {
+            scores[PostureContract.HideTend] = suppressed;
+        }
+        return PosturePolicies.Sample(PosturePolicies.ApplyStickiness(scores, pawn, PostureContract.StickinessLogit), pawn);
     }
 }

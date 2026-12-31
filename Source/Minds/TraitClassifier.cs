@@ -193,7 +193,7 @@ internal static class TraitClassifier
         get
         {
             MindsSettings settings = MindsMod.Settings;
-            if (settings == null)
+            if (settings == null || Gym.GymBoot.LlmOff)
             {
                 return "";
             }

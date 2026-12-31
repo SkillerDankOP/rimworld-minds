@@ -23,7 +23,11 @@ internal static class IdeoRituals
     private static readonly AccessTools.FieldRef<Dialog_BeginRitual, RitualRoleAssignments> Assignments =
         AccessTools.FieldRefAccess<Dialog_BeginRitual, RitualRoleAssignments>("assignments");
     private static readonly Dictionary<int, (int tick, RitualChance chance)> assessed = new();
-    private static readonly Dictionary<int, int> begun = new();
+
+    static IdeoRituals()
+    {
+        GameReset.Register(assessed.Clear);
+    }
 
     internal static RitualChance Assess(Map map, ConcernInputs c, int now)
     {
@@ -55,7 +59,7 @@ internal static class IdeoRituals
         {
             return null;
         }
-        if (begun.TryGetValue(map.uniqueID, out int last) && now >= last && now - last < config.RitualCooldownHours * GenDate.TicksPerHour)
+        if (ColonyMindComponent.For(map)?.cooldowns.Ready(Cooldowns.Ritual, now, config.RitualCooldownHours * GenDate.TicksPerHour) != true)
         {
             return null;
         }
@@ -150,7 +154,7 @@ internal static class IdeoRituals
             Refused(map, chance, "no lord formed: " + (chance.Ritual.behavior.CanStartRitualNow(chance.Target, chance.Ritual) ?? "the behavior declined the target"));
             return null;
         }
-        begun[map.uniqueID] = now;
+        ColonyMindComponent.For(map)?.cooldowns.Mark(Cooldowns.Ritual, now);
         assessed.Remove(map.uniqueID);
         int people = Assignments(dialog).Participants.Count();
         string why = ("Minds_RitualWhy_" + chance.Reason).Translate(ConcernEvaluator.Number(c.AverageMood * 100f)).Resolve();
@@ -190,7 +194,7 @@ internal static class IdeoRituals
     private static void Refused(Map map, RitualChance chance, string why)
     {
         assessed.Remove(map.uniqueID);
-        begun[map.uniqueID] = Find.TickManager.TicksGame - (IdeoValues.Config.RitualCooldownHours - RetryHours) * GenDate.TicksPerHour;
+        ColonyMindComponent.For(map)?.cooldowns.Mark(Cooldowns.Ritual, Find.TickManager.TicksGame - (IdeoValues.Config.RitualCooldownHours - RetryHours) * GenDate.TicksPerHour);
         Log.Message($"{MindsMod.Tag} {chance.Ritual.LabelCap} did not begin at {chance.Target}: {why}");
     }
 

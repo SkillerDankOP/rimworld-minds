@@ -22,6 +22,7 @@ public sealed class ConcernInputs
     public int Colonists;
     public float NutritionDays;
     public int Meals;
+    public float MealDays;
     public int MealsWanted;
     public float MealsEmptyHours;
     public int HungryLong;
@@ -45,6 +46,7 @@ public sealed class ConcernInputs
     public int BedsNeeded;
     public bool FreeBedSlot;
     public bool Sheltered;
+    public bool ColdUnsheltered;
     public bool CanStartRoom;
     public bool KitchenRoom;
     public bool DiningRoom;
@@ -72,6 +74,7 @@ public sealed class ConcernInputs
     public float FoodLabour;
     public ResearchProjectDef FoodResearch;
     public int HuntsPending;
+    public bool HuntWeapon;
     public int Patients;
     public int Untreated;
     public int Unreachable;
@@ -100,6 +103,16 @@ public sealed class ConcernInputs
     public bool RetreatOver;
     public float AverageMood = 1f;
     public bool OwnBed = true;
+    public float SleepGain;
+    public float ArmsGain;
+    public float PainGain;
+    public bool Withdrawing;
+    public bool WithdrawDose;
+    public float BreakGap = 1f;
+    public float Joy = 1f;
+    public float Rest = 1f;
+    public bool ReliefSet;
+    public bool Crisis;
     public bool OwnFirst = true;
     public bool Assessed = true;
     public bool NightOwlUnset;
@@ -111,6 +124,7 @@ public sealed class ConcernInputs
     public bool RoleOpen;
     public int ResearchOpen;
     public bool ResearchIdle;
+    public bool ResearchRedirect;
     public bool ResearchBenchWanted;
     public float IdleHours;
     public int Clutter;
@@ -136,6 +150,8 @@ public sealed class ConcernInputs
     public bool RecruitRoom;
     public float RitualGain;
     public string RitualReason;
+    public int Fires;
+    public int FireShort;
 
     public ConcernInputs Clone()
     {
@@ -178,15 +194,21 @@ public static class Concerns
     public const string Burial = "burial";
     public const string Ritual = "ritual";
     public const string Protect = "protect";
+    public const string Fire = "fire";
+    public const string Sleep = "sleep";
+    public const string Relief = "relief";
+    public const string Arms = "arms";
+    public const string Pain = "pain";
+    public const string Withdrawal = "withdrawal";
 
-    public static readonly string[] Kinds = { Bed, Shelter, Stockpile, Food, Hunt, Wood, Meals, Kitchen, Fuel, Workshop, Hospital, Climate, Defense, Threat, Projects, Mood, Work, Wish, Heat, Role, Research, Idle, Tidy, Craft, Upkeep, Ambition, Amends, Stone, Recruit, Ritual, Protect };
+    public static readonly string[] Kinds = { Bed, Shelter, Stockpile, Food, Hunt, Wood, Meals, Kitchen, Fuel, Workshop, Hospital, Climate, Defense, Threat, Projects, Mood, Work, Wish, Heat, Role, Research, Idle, Tidy, Craft, Upkeep, Ambition, Amends, Stone, Recruit, Ritual, Protect, Fire, Sleep, Relief, Arms, Pain, Withdrawal };
     public static readonly string[] SurvivalKinds = { Food, Hunt, Wood, Meals, Kitchen, Fuel, Hospital, Rest };
 
     public static ConcernScope Scope(string kind)
     {
         return kind switch
         {
-            Bed or Work or Rest or Heat or Idle or Tidy or Craft or Amends => ConcernScope.Self,
+            Bed or Work or Rest or Heat or Idle or Tidy or Craft or Amends or Fire or Sleep or Relief or Arms or Pain or Withdrawal => ConcernScope.Self,
             Shelter or Stockpile or Defense or Threat or Projects or Wish or Role or Upkeep or Ambition or Recruit or Stone or Protect => ConcernScope.Leader,
             Mood or Ritual => ConcernScope.Moralist,
             _ => ConcernScope.Work,
@@ -195,16 +217,22 @@ public static class Concerns
 
     public static float Threshold(string kind, ConcernWeights weights)
     {
-        return Stage.Threshold(kind, weights.Thresholds.TryGetValue(kind, out float threshold) ? threshold : float.MaxValue);
+        return weights.Thresholds.TryGetValue(kind, out float threshold) ? threshold : float.MaxValue;
     }
 
-    public static float Base(string kind, ConcernInputs c, ConcernWeights w, SupplyWeights supply, CrisisWeights crisis, ScheduleWeights schedule)
+    public static float Threshold(string kind, ConcernWeights weights, Map map)
+    {
+        return Stage.Threshold(map, kind, Threshold(kind, weights));
+    }
+
+    public static float Base(string kind, ConcernInputs c, ConcernWeights w, SupplyWeights supply, CrisisWeights crisis)
     {
         switch (kind)
         {
             case Bed:
                 return !c.OwnBed && c.FreeBedSlot ? w.Missing : 0f;
             case Shelter:
+                if (c.ColdUnsheltered) return w.Urgent;
                 return c.BedsNeeded > 0 && c.Colonists > 0 ? w.Room + (w.Missing - w.Room) * Clamp01((float)c.BedsNeeded / c.Colonists) : 0f;
             case Stockpile:
                 return c.ForbiddenFood > 0 && c.NutritionDays < supply.UrgentFoodDays ? w.Missing
@@ -215,7 +243,7 @@ public static class Concerns
             case Burial:
                 return c.UnburiedMood > 0f ? w.Room + (w.Pressing - w.Room) * Clamp01(c.UnburiedMood) : 0f;
             case Hunt:
-                return c.HuntsPending > 0 && (c.Unarmed || !c.OwnFirst) ? w.Pressing : 0f;
+                return c.HuntsPending > 0 && (c.Unarmed && c.HuntWeapon || !c.OwnFirst) ? w.Pressing : 0f;
             case Wood:
                 return c.WoodSource && c.WoodWanted > 0 && c.Wood + c.WoodPending < c.WoodWanted ? Clamp01((float)(c.WoodWanted - c.Wood - c.WoodPending) / c.WoodWanted) : 0f;
             case Meals:
@@ -255,7 +283,7 @@ public static class Concerns
                 {
                     u = Math.Max(u, w.Missing);
                 }
-                if (c.Patients > 0 && (c.PatientsUnrested > 0 || c.CareBelow > 0))
+                if (c.PatientsUnrested > 0 || c.Patients > 0 && c.CareBelow > 0)
                 {
                     u = Math.Max(u, w.Pressing);
                 }
@@ -284,7 +312,7 @@ public static class Concerns
             case Role:
                 return c.RoleOpen ? w.Missing : 0f;
             case Research:
-                return c.ResearchIdle ? w.Pressing : c.ResearchBenchWanted ? w.Room : 0f;
+                return c.ResearchIdle || c.ResearchRedirect ? w.Pressing : c.ResearchBenchWanted ? w.Room : 0f;
             case Idle:
                 return c.IdleHours > 0f ? Clamp01(c.IdleHours / w.IdleRampHours) : 0f;
             case Tidy:
@@ -310,6 +338,18 @@ public static class Concerns
                 return c.Violations > 0 && c.CanMeditate && !c.Threat ? w.Pressing : 0f;
             case Ritual:
                 return c.RitualGain > 0f && !c.Threat ? Clamp01(c.RitualGain) : 0f;
+            case Fire:
+                return c.FireShort > 0 ? w.Urgent : 0f;
+            case Sleep:
+                return c.SleepGain > 0f ? w.Room + (w.Missing - w.Room) * Clamp01(c.SleepGain / 100f / MoodMargin()) : 0f;
+            case Relief:
+                return Relieving(c, w);
+            case Arms:
+                return c.ArmsGain > 0f && !c.Threat ? w.Room + (w.Missing - w.Room) * Clamp01(c.ArmsGain / 100f / MoodMargin()) : 0f;
+            case Pain:
+                return c.PainGain > 0f && !c.Threat ? w.Room + (w.Missing - w.Room) * Clamp01(c.PainGain / 100f / MoodMargin()) : 0f;
+            case Withdrawal:
+                return !c.Withdrawing || c.Threat ? 0f : c.WithdrawDose && c.BreakGap < PlannerWeights.Schedule.ReliefBreakMargin ? w.Missing : c.ReliefSet ? 0f : w.Pressing;
             case Protect:
                 return c.ShelterLoss > 0f && !c.Threat ? w.Urgent * Clamp01(c.ShelterLoss / PlannerWeights.Storage.ShelterLossScale) : 0f;
             case Recruit:
@@ -325,9 +365,9 @@ public static class Concerns
         }
     }
 
-    public static float Demand(string kind, ConcernInputs c, ConcernWeights w, SupplyWeights supply, CrisisWeights crisis, ScheduleWeights schedule)
+    public static float Demand(string kind, ConcernInputs c, ConcernWeights w, SupplyWeights supply, CrisisWeights crisis)
     {
-        float u = Base(kind, c, w, supply, crisis, schedule);
+        float u = Base(kind, c, w, supply, crisis);
         if (kind == Meals && c.MealsWanted > 0 && c.Meals * 2 < c.MealsWanted)
         {
             u = Math.Max(u, c.Meals <= 0 ? w.Missing : w.Room + (w.Pressing - w.Room) * Clamp01(1f - (float)c.Meals / c.MealsWanted));
@@ -373,6 +413,26 @@ public static class Concerns
     private static float Clamp01(float value)
     {
         return value < 0f ? 0f : value > 1f ? 1f : value;
+    }
+
+    internal static float Relieving(ConcernInputs c, ConcernWeights w)
+    {
+        ScheduleWeights schedule = PlannerWeights.Schedule;
+        if (c.ReliefSet || c.Crisis || c.Threat || c.FireShort > 0)
+        {
+            return 0f;
+        }
+        if (c.BreakGap < schedule.ReliefBreakMargin)
+        {
+            return w.Pressing + (w.Missing - w.Pressing) * Clamp01(1f - c.BreakGap / schedule.ReliefBreakMargin);
+        }
+        return c.Joy < schedule.ReliefJoyLevel ? w.Room + (w.Pressing - w.Room) * Clamp01(1f - c.Joy / schedule.ReliefJoyLevel) : 0f;
+    }
+
+    internal static float MoodMargin()
+    {
+        float margin = ObjectiveModel.PawnObjectives.FirstOrDefault(o => o.Value == "mood")?.Margin ?? 0f;
+        return margin > 0f ? margin : 1f;
     }
 }
 
@@ -420,14 +480,14 @@ internal sealed class Concern
     internal float Threshold;
     internal string Reason;
     internal Authority.Holder Authority;
+    internal Customs.CustomsGate.HeldCustom BreachCustom;
+    internal float BreachSeverity;
 
     internal float Margin => Utility - Threshold;
 }
 
 internal static class ConcernEvaluator
 {
-    private static List<(TraitDef trait, int degree, string kind, float delta)> traits;
-
     internal static List<Concern> Evaluate(Pawn pawn, PawnMind mind, ColonyView view, int now)
     {
         ConcernWeights weights = PlannerWeights.Concern;
@@ -442,7 +502,7 @@ internal static class ConcernEvaluator
             WorkTypeDef work = WorkDef(kind);
             inputs.OwnFirst = !mine || work == null || pawn.workSettings?.EverWork != true || pawn.workSettings.GetPriority(work) == 1 || !Priorities.Mine(pawn, mind, work, now);
             inputs.Unarmed = mine && unarmed;
-            float utility = Concerns.Base(kind, inputs, weights, PlannerWeights.Supply, PlannerWeights.Crisis, PlannerWeights.Schedule);
+            float utility = Concerns.Base(kind, inputs, weights, PlannerWeights.Supply, PlannerWeights.Crisis);
             MindTask task = mind.tasks.FirstOrDefault(t => t.kind == kind && !t.done && t.Open(now));
             if (utility <= 0f)
             {
@@ -454,7 +514,7 @@ internal static class ConcernEvaluator
                 {
                     Kind = kind,
                     Utility = 0f,
-                    Threshold = Concerns.Threshold(kind, weights),
+                    Threshold = Concerns.Threshold(kind, weights, view.Map),
                     Reason = Reason(kind, inputs, view, task),
                     Authority = holder,
                 });
@@ -464,7 +524,7 @@ internal static class ConcernEvaluator
             {
                 utility *= weights.BystanderFactor;
             }
-            utility += Personal(pawn, mind, kind, now);
+            utility += Personal(pawn, mind, kind, now, out float valued, out string axis);
             if (task != null && utility > 0f)
             {
                 utility += weights.TaskBonus;
@@ -473,8 +533,8 @@ internal static class ConcernEvaluator
             {
                 Kind = kind,
                 Utility = Math.Max(0f, utility),
-                Threshold = Concerns.Threshold(kind, weights),
-                Reason = Reason(kind, inputs, view, task),
+                Threshold = Concerns.Threshold(kind, weights, view.Map),
+                Reason = Values.Reason(pawn, Reason(kind, inputs, view, task), valued, axis),
                 Authority = holder,
             });
         }
@@ -488,6 +548,18 @@ internal static class ConcernEvaluator
     {
         ConcernInputs own = view.Inputs.Clone();
         own.OwnBed = pawn.ownership?.OwnedBed != null;
+        own.SleepGain = Sleep.Best(pawn, view.Map)?.Gain ?? 0f;
+        own.ArmsGain = Readiness.Respected(pawn)?.Gain ?? 0f;
+        ColonyMindComponent state = view.Map.GetComponent<ColonyMindComponent>();
+        own.PainGain = Pain.Relief(pawn, state, now)?.Gain ?? 0f;
+        Hediff_Addiction addiction = Pain.Withdrawal(pawn);
+        own.Withdrawing = addiction != null;
+        own.WithdrawDose = Pain.Dose(pawn, addiction, state, now) != null;
+        own.BreakGap = pawn.needs?.mood == null || pawn.mindState?.mentalBreaker == null ? 1f : pawn.needs.mood.CurLevel - pawn.mindState.mentalBreaker.BreakThresholdMinor;
+        own.Joy = pawn.needs?.joy?.CurLevel ?? 1f;
+        own.Rest = pawn.needs?.rest?.CurLevel ?? 1f;
+        own.ReliefSet = mind.tasks.Any(t => t.kind == Concerns.Relief && t.Open(now));
+        own.Crisis = CrisisPlanner.Crisis(view.Map) != null;
         own.Assessed = mind.workAssessed || pawn.workSettings?.EverWork != true;
         own.NightOwlUnset = mind.workAssessed && SchedulePlanner.NightOwlUnset(pawn, mind);
         own.Unarmed = pawn.equipment != null && !WorkGiver_HunterHunt.HasHuntingWeapon(pawn) && !pawn.WorkTypeIsDisabled(WorkTypeDefOf.Hunting);
@@ -496,6 +568,7 @@ internal static class ConcernEvaluator
         own.StopgapFire = RoomPlanner.Stopgap(view.Map, view.Stoves).fire != null;
         own.HotHours = SchedulePlanner.HotHours(pawn, view.Forecast);
         own.ThreatLoss = ThreatResponse.Risk(view.Map);
+        (own.Fires, own.FireShort) = FireResponse.Inputs(view.Map, now);
         int middle = (SchedulePlanner.HottestStart(view.Forecast) + PlannerWeights.Schedule.SleepHours / 2) % GenDate.HoursPerDay;
         own.SiestaSet = SchedulePlanner.SleepsAt(pawn, middle) || !SchedulePlanner.Mine(pawn, mind, middle);
         own.Siesta = mind.siestaStart >= 0;
@@ -507,7 +580,7 @@ internal static class ConcernEvaluator
         own.CraftWanted = !own.Threat && own.MedicineShortfall > 0;
         ConcernWeights weights = PlannerWeights.Concern;
         own.Ambition = view.Expansion != null && view.Inputs.Sheltered
-            ? Math.Max(Stage.Ambition() + Stage.IdleBonus(own.IdleHours), Ambition.Measured(view.Expansion.Want) && view.Expansion.Benefit > 0f
+            ? Math.Max(Stage.Ambition(view.Map) + Stage.IdleBonus(own.IdleHours), Ambition.Measured(view.Expansion.Want) && view.Expansion.Benefit > 0f
                 ? weights.Room + (weights.Pressing - weights.Room) * Math.Min(1f, view.Expansion.Benefit) : 0f)
             : 0f;
         MindMemory breach = mind.memories.LastOrDefault(memory => memory.kind == EventHooks.PreceptKind && now - memory.tick < GenDate.TicksPerDay * 2);
@@ -519,6 +592,7 @@ internal static class ConcernEvaluator
         own.RitualReason = ritual == null ? null : "Minds_ConcernRitualOpen".Translate(ritual.Ritual.LabelCap, ("Minds_RitualWhy_" + ritual.Reason).Translate(Number(own.AverageMood * 100f))).Resolve();
         bool researcher = view.AuthorityFor(Concerns.Research, pawn)?.Pawn == pawn;
         own.ResearchIdle &= researcher;
+        own.ResearchRedirect &= researcher;
         own.ResearchBenchWanted &= researcher;
         return own;
     }
@@ -568,10 +642,12 @@ internal static class ConcernEvaluator
         return mind.goals.Where(g => g.kind == "build" && !g.fulfilled && g.Active(now) && BuildPlanner.WishTargets.Contains(g.target) && !WorkPlanner.Deferred(g, map)).OrderByDescending(g => g.weight).FirstOrDefault();
     }
 
-    private static float Personal(Pawn pawn, PawnMind mind, string kind, int now)
+    private static float Personal(Pawn pawn, PawnMind mind, string kind, int now, out float valued, out string axis)
     {
         ConcernWeights weights = PlannerWeights.Concern;
         float bonus = 0f;
+        valued = 0f;
+        axis = null;
         WorkTypeDef work = WorkDef(kind);
         if (work != null && pawn.skills != null && !work.relevantSkills.NullOrEmpty())
         {
@@ -591,42 +667,13 @@ internal static class ConcernEvaluator
             float values = IdeoValues.ConcernBonus(pawn, binding.Work);
             bonus += values < 0f && Concerns.SurvivalKinds.Contains(kind) && CrisisPlanner.Crisis(pawn.Map) != null ? 0f : values;
         }
-        bonus += Ambitions.ConcernBonus(pawn, kind);
         bonus += kind switch
         {
             Concerns.Food or Concerns.Meals or Concerns.Hunt when pawn.needs?.food != null && pawn.needs.food.CurCategory >= HungerCategory.Hungry => weights.NeedBonus,
             _ => 0f,
         };
-        if (pawn.story?.traits != null)
-        {
-            foreach ((TraitDef trait, int degree, string target, float delta) in Traits())
-            {
-                if (target == kind && pawn.story.traits.HasTrait(trait, degree))
-                {
-                    bonus += delta;
-                }
-            }
-        }
-        return bonus;
-    }
-
-    private static List<(TraitDef, int, string, float)> Traits()
-    {
-        if (traits != null)
-        {
-            return traits;
-        }
-        var bound = new List<(TraitDef, int, string, float)>();
-        foreach ((string key, Dictionary<string, float> table) in PlannerWeights.Concern.Traits)
-        {
-            if (!TraitKeys.TryResolve(key, "concern.traits", out TraitDef def, out int degree))
-            {
-                continue;
-            }
-            bound.AddRange(table.Select(pair => (def, degree, pair.Key, pair.Value)));
-        }
-        traits = bound;
-        return traits;
+        valued = Values.ConcernBonus(pawn, mind, kind, out axis);
+        return bonus + valued;
     }
 
     private static string Reason(string kind, ConcernInputs c, ColonyView view, MindTask task)
@@ -634,7 +681,7 @@ internal static class ConcernEvaluator
         string reason = kind switch
         {
             Concerns.Bed => "Minds_ConcernBed".Translate().Resolve(),
-            Concerns.Shelter => "Minds_ConcernShelter".Translate(c.BedsNeeded, c.Colonists).Resolve(),
+            Concerns.Shelter => c.ColdUnsheltered ? "Minds_ConcernShelterCold".Translate(c.Colonists).Resolve() : "Minds_ConcernShelter".Translate(c.BedsNeeded, c.Colonists).Resolve(),
             Concerns.Stockpile => c.CorpsesNear > 0 && !c.CorpseDump ? "Minds_ConcernCorpses".Translate(c.CorpsesNear).Resolve()
                 : "Minds_ConcernClaim".Translate(c.ForbiddenNear).Resolve(),
             Concerns.Food => "Minds_ConcernFood".Translate(Number(c.FoodStockDays), Number(c.FoodShortDays), Number(c.FoodHorizonDays)).Resolve(),
@@ -659,7 +706,9 @@ internal static class ConcernEvaluator
                 : "Minds_ConcernHeatOver".Translate().Resolve(),
             Concerns.Research => c.ResearchIdle
                 ? "Minds_ConcernResearch".Translate(c.ResearchOpen).Resolve()
-                : "Minds_ConcernResearchBench".Translate().Resolve(),
+                : c.ResearchRedirect
+                    ? "Minds_ConcernResearchRedirect".Translate(Find.ResearchManager.GetProject()?.LabelCap ?? "", view.ResearchRedirect?.Project.LabelCap ?? "").Resolve()
+                    : "Minds_ConcernResearchBench".Translate().Resolve(),
             Concerns.Idle => "Minds_ConcernIdle".Translate(Number(c.IdleHours)).Resolve(),
             Concerns.Tidy => "Minds_ConcernTidy".Translate(c.Clutter, c.Filth).Resolve(),
             Concerns.Craft => "Minds_ConcernCraft".Translate(c.WarmShortfall, c.MedicineShortfall).Resolve(),
@@ -667,6 +716,14 @@ internal static class ConcernEvaluator
             Concerns.Amends => "Minds_ConcernAmends".Translate().Resolve(),
             Concerns.Ritual => IdeoRituals.Reason(c),
             Concerns.Protect => c.ShelterReason ?? kind,
+            Concerns.Fire => "Minds_ConcernFire".Translate(c.Fires, c.FireShort).Resolve(),
+            Concerns.Sleep => "Minds_ConcernSleep".Translate(c.SleepGain.ToString("0")).Resolve(),
+            Concerns.Arms => "Minds_ConcernArms".Translate(c.ArmsGain.ToString("0")).Resolve(),
+            Concerns.Pain => "Minds_ConcernPain".Translate(c.PainGain.ToString("0")).Resolve(),
+            Concerns.Withdrawal => "Minds_ConcernWithdrawal".Translate(c.BreakGap.ToStringPercent()).Resolve(),
+            Concerns.Relief => c.BreakGap < 0f ? "Minds_ConcernReliefBroken".Translate((-c.BreakGap).ToStringPercent()).Resolve()
+                : c.BreakGap < PlannerWeights.Schedule.ReliefBreakMargin ? "Minds_ConcernReliefBreak".Translate(c.BreakGap.ToStringPercent()).Resolve()
+                : "Minds_ConcernReliefJoy".Translate(c.Joy.ToStringPercent()).Resolve(),
             Concerns.Ambition => c.UpkeepReason ?? "Minds_ConcernAmbition".Translate().Resolve(),
             Concerns.Stone => "Minds_ConcernStone".Translate(c.Stone, c.StoneWanted, c.Wood).Resolve(),
             Concerns.Role => view.RoleVacancy == null ? kind

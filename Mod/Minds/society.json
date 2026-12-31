@@ -1,0 +1,119 @@
+{
+  "format": "minds-society-v1",
+  "def": "Source/Society: the same mind for everyone on the map. Outsiders (prisoners, slaves, guests, visitors, traders, allies, raiders) get a mind when they first appear, formed from their own faction, ideoligion and backstory, and are thought about every think_hours instead of every schedule pass; a pawn unseen for longer than new_visit_hours starts a new visit and remembers how it came.",
+  "outsiders": {
+    "think_hours": 3,
+    "new_visit_hours": 2,
+    "arrival_importance": 3,
+    "arrival_memories": {
+      "raider": "I came to {colony} with {faction} to fight.",
+      "visitor": "I came to {colony} with {faction}.",
+      "guest": "I stayed at {colony} as a guest.",
+      "prisoner": "{colony} took me prisoner.",
+      "slave": "{colony} holds me as a slave.",
+      "released": "{colony} let me go."
+    }
+  },
+  "regard_def": "what a person thinks of another faction, one confidence per word in 0..1 with the memory that moved it as its source. A memory of a kind listed under memories shifts the regard of the doer's faction: doer other is the memory's other person, by is who did it (a killer), host is the faction holding or hosting the person; held limits the rule to prisoners and slaves; a person never regards their own faction this way. An interaction listed under interactions shifts the recipient's regard of the initiator's faction. tended writes the memory of being tended and wounded the memory of a held captive hurt by someone, each merged per doer within merge_hours.",
+  "regard": {
+    "words": {"merciful": "brutal", "hospitable": "neglectful", "orderly": "squalid"},
+    "memories": {
+      "tended": {"word": "merciful", "delta": 0.25, "doer": "other"},
+      "rescued": {"word": "merciful", "delta": 0.35, "doer": "other"},
+      "wounded": {"word": "brutal", "delta": 0.3, "doer": "other", "held": true},
+      "death": {"word": "brutal", "delta": 0.35, "doer": "by"},
+      "hardship": {"word": "neglectful", "delta": 0.25, "doer": "host"},
+      "visit_hungry": {"word": "neglectful", "delta": 0.2, "doer": "host"},
+      "visit_welcome": {"word": "hospitable", "delta": 0.2, "doer": "host"},
+      "visit_squalor": {"word": "squalid", "delta": 0.2, "doer": "host"},
+      "visit_pleasant": {"word": "orderly", "delta": 0.15, "doer": "host"},
+      "visit_cruelty": {"word": "brutal", "delta": 0.3, "doer": "host"}
+    },
+    "interactions": {
+      "KindWords": {"word": "hospitable", "delta": 0.15},
+      "DeepTalk": {"word": "hospitable", "delta": 0.06},
+      "Chitchat": {"word": "hospitable", "delta": 0.02},
+      "Slight": {"word": "neglectful", "delta": 0.08},
+      "Insult": {"word": "neglectful", "delta": 0.15}
+    },
+    "kept": 8,
+    "tended": {"memory": "{doer} tended my wounds.", "importance": 5, "merge_hours": 12},
+    "wounded": {"memory": "{doer} hurt me while I was held.", "importance": 6, "merge_hours": 6}
+  },
+  "captives_def": "a prisoner's or slave's defiance adds alignment_weight times the negated alignment of their values with the colony's culture (the mean of its free colonists' values, a cosine in -1..1), treatment_weight times their negated treatment (each regard word's confidence about the holding faction times its weight under treatment) and each value times its weight under axes. The game's own levers scale with it: a recruitment attempt's resistance drop and an enslavement attempt's will drop are divided by exp(scale * defiance), a conversion attempt's certainty drop by exp(scale * (defiance + faith * faith_weight)), the prison break and slave rebellion intervals are multiplied by exp(-scale * (defiance + escape axes)); every factor is held within range. stance names the defiance band. A captive's experience moves step toward the colony's culture on the axis of widest gap for each new memory of a regard word with positive treatment weight, and away for a negative one, citing the memory. Wardens recruit at a prospect (negated defiance) of recruit_above or more, release at release_below plus their values times lean or less, and otherwise keep the captive and wear down resistance.",
+  "captives": {
+    "alignment_weight": 0.8,
+    "treatment_weight": 0.8,
+    "treatment": {"merciful": 1.0, "brutal": -1.0, "hospitable": 0.6, "neglectful": -0.6},
+    "axes": {"freedom": 0.6, "order": -0.4, "safety": -0.3, "standing": 0.2},
+    "escape_axes": {"freedom": 0.4, "safety": -0.5},
+    "faith_axis": "faith",
+    "faith_weight": 0.8,
+    "scale": 1.0,
+    "range": [0.25, 4.0],
+    "stances": {"willing": -0.3, "defiant": 0.3},
+    "acculturation_step": 0.03,
+    "warden": {
+      "recruit_above": -0.4,
+      "release_below": -1.4,
+      "lean": {"kin": 0.5, "freedom": 0.4, "order": -0.4, "standing": -0.3}
+    }
+  },
+  "agenda_def": "a hostile group's leader holds a reason for coming, chosen once when the group is first seen: each kind scores base plus the leader's values times its axes plus per_dead for each member of their faction the colony killed, per_own_dead for each death the leader remembers at a colonist's hand and per_raid for each earlier group of their faction against this colony; the highest score is the agenda. The price is the share of the group the leader will lose before calling it off: base plus values times axes plus the agenda's extra, held within range. Every decide_hours the leader weighs the share lost (members gone from the group of all it ever had): at the price or more they call it off, at regroup_at of the price or more, or right after taking over from a fallen leader, they regroup, otherwise they press on; while the group's odds (its members' summed health against that of the colonists able to fight) are press_odds or more they press on whatever they lost, and after regroup_max regroups in a row they press on at odds of 1 or more and call it off below. The decision is recorded next to what the game's raid logic was doing, its lord toil mapped through game_toils, any other toil counting as other, and it acts: calling it off sends the group to the game's exit toil with whatever it carries; pressing on from a staging ground once a member is seen by a colonist or hurt starts the game's assault; the game's flight after losses is always vetoed, its leaving once the colony took enough damage stands, and while they press on the group takes only what takes lists for its agenda (steal, kidnap), any take once they regroup or call it off; each veto is recorded once per group.",
+  "agenda": {
+    "decide_hours": 0.2,
+    "kinds": {
+      "plunder": {"base": 0.3, "axes": {"standing": 0.4, "comfort": 0.4}},
+      "captives": {"base": 0.1, "axes": {"standing": 0.3, "order": -0.2}},
+      "revenge": {"base": 0.0, "axes": {"kin": 0.5}, "per_dead": 0.15, "per_own_dead": 0.3},
+      "drive_out": {"base": 0.05, "axes": {"safety": 0.3, "faith": 0.2}, "per_raid": 0.1}
+    },
+    "price": {"base": 0.45, "axes": {"safety": -0.2, "standing": 0.15, "kin": 0.1}, "extra": {"revenge": 0.15, "drive_out": 0.1, "plunder": -0.05}, "range": [0.15, 0.9]},
+    "regroup_at": 0.6,
+    "press_odds": 1.5,
+    "regroup_max": 2,
+    "takes": {"plunder": ["steal", "kidnap"], "captives": ["kidnap", "steal"], "revenge": ["kidnap", "steal"], "drive_out": ["kidnap", "steal"]},
+    "kept": 16,
+    "fallen_kept": 64,
+    "game_toils": {
+      "LordToil_AssaultColony": "press",
+      "LordToil_AssaultColonyPrisoners": "press",
+      "LordToil_AssaultColonySappers": "press",
+      "LordToil_AssaultColonyBreaching": "press",
+      "LordToil_Siege": "press",
+      "LordToil_HuntEnemies": "press",
+      "LordToil_Stage": "regroup",
+      "LordToil_DefendPoint": "regroup",
+      "LordToil_ExitMap": "call_off",
+      "LordToil_ExitMapAndEscortCarriers": "call_off",
+      "LordToil_PanicFlee": "call_off",
+      "LordToil_KidnapCover": "call_off",
+      "LordToil_StealCover": "call_off",
+      "LordToil_ExitMapAndDefendSelf": "call_off"
+    }
+  },
+  "veterans_def": "an outsider who leaves a map alive with at least min_memories memories is kept as a world pawn through the game's forcefully kept set, at most cap at once; past the cap the one with the least to remember (memories plus regard plus returns) is let go to the game's own world pawn collection. When their faction next generates a group headed for a player home map, up to per_group veterans of that faction are put forward to the game's redress of world pawns; each slot goes to a veteran the game's own redress rules accept for it, offered least in that group, the one with the most memories first, then the one who left most recently.",
+  "veterans": {"cap": 40, "per_group": 2, "min_memories": 2},
+  "departure_def": "a free colonist whose grievance passed its deadline unanswered is put into the game's mental_state (the give-up-and-leave state), forced, after the warning the grievance already gave. When they walk off the map in that state they leave the player's faction, so the game keeps them as a factionless world pawn rather than a caravan of the colony, and the departure is recorded apart from deaths; every colonist left behind remembers it.",
+  "departure": {"mental_state": "GiveUpExit", "kept": 32, "memory": "{subject} gave up on the colony and left.", "importance": 7},
+  "visitors_def": "a visitor or trader on another faction's map senses it at each outsider think, at most once per visit and sense: hungry when their food need is hungry or worse, welcome when their mood is at mood_above or more, squalor and pleasant when the beauty they perceive is at below or less and above or more, cruelty when a captive of the host within radius cells is at health_below or less or starving. Each sense writes its memory (kind visit_<sense>), which moves regard by the rules above. A group's verdict on its host is the mean over its members of each regard word's confidence about the host times its weight under verdict. Every check_hours the stay is set to the game's own duration times exp(stay_scale * verdict); on leaving the gift chance is the game's chance times exp(gift_scale * verdict) and goodwill moves by goodwill_per_point * verdict, rounded; a trader's price offset for the player is price_per_point * verdict; each held within its range.",
+  "visitors": {
+    "verdict": {"hospitable": 1.0, "neglectful": -1.0, "merciful": 0.8, "brutal": -1.0, "orderly": 0.5, "squalid": -0.5},
+    "check_hours": 0.5,
+    "stay_scale": 0.8,
+    "stay_range": [0.4, 1.8],
+    "gift_scale": 1.2,
+    "gift_range": [0.2, 3.0],
+    "goodwill_per_point": 10,
+    "goodwill_range": [-12, 12],
+    "price_per_point": 0.05,
+    "price_range": [-0.06, 0.06],
+    "senses": {
+      "hungry": {"memory": "I went hungry while I stayed at {colony}.", "importance": 4},
+      "welcome": {"memory": "{colony} made me feel welcome.", "importance": 4, "mood_above": 0.65},
+      "squalor": {"memory": "{colony} was a squalid place.", "importance": 3, "below": -1.0},
+      "pleasant": {"memory": "{colony} was a fine place to stay.", "importance": 3, "above": 1.5},
+      "cruelty": {"memory": "I saw {colony} keep {captive} in a wretched state.", "importance": 6, "radius": 30, "health_below": 0.5}
+    }
+  }
+}

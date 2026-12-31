@@ -79,7 +79,7 @@
     "talk": "{kind} between {a} and {b}. {a}: \"{line_a}\" {b}: \"{line_b}\"",
     "hearsay": "{speaker} told me: {text}",
     "precept": "I broke a precept of my ideo, {precept}: {label}.",
-    "precept_witness": "I saw {name} break a precept of our ideo, {precept}: {label}.",
+    "precept_witness": "{name} was involved in something my ideo disapproves of. {label} ({precept}).",
     "terms": {
       "standing": "{name} is my {standing}",
       "mood": "I felt {mood}",
@@ -108,6 +108,77 @@
     "min_samples": 1,
     "shown": 3,
     "entries": 24
+  },
+  "inner": {
+    "def": "Source/Narrative/InnerLife.cs runs each colonist's inner life on the game tick from game state and a Rand seeded by person and tick: every every_hours it scores each whim below as base plus each value times its weight, plus mood_weight times how far mood sits under mood_below (a whim with mood_below is not proposed above it), plus target_weight times the target's opinion distance, plus up to noise; the best at or above min_score is acted on with act_chance. Every goal_hours it scores goals the same way, keeps those at or above keep_score, drops the rest, adds new ones at or above add_score up to held and never leaves a person without a goal. While the model reflected for the person within model_grace_days and reflections are on, the rules only propose: the kept best whims and goals go into the prompt and the model must choose among them. Memory kinds in drift move the temperament bias once per memory, held within cap",
+    "every_hours": 6,
+    "goal_hours": 24,
+    "model_grace_days": 2,
+    "act_chance": 0.6,
+    "noise": 0.1,
+    "min_score": 0.15,
+    "kept": 4,
+    "mood_weight": 0.6,
+    "target_weight": 0.003,
+    "friend_opinion": 15,
+    "rival_opinion": -15,
+    "belief_opinion_def": "friend and rival read opinion plus belief_opinion times the social regard of what one believes of the other",
+    "belief_opinion": 5,
+    "whims": {
+      "visit": {"base": 0.1, "values": {"kin": 0.4, "comfort": 0.05}, "target": "friend"},
+      "gift": {"base": 0.0, "values": {"kin": 0.3, "standing": 0.1}, "target": "friend"},
+      "confront": {"base": -0.05, "values": {"freedom": 0.3, "order": -0.2, "standing": 0.1}, "target": "rival", "mood_below": 0.5},
+      "avoid": {"base": 0.05, "values": {"safety": 0.2, "comfort": 0.1}, "target": "rival"},
+      "court": {"base": -0.05, "values": {"kin": 0.3, "freedom": 0.1}, "target": "crush"},
+      "propose": {"base": 0.0, "values": {"kin": 0.3, "order": 0.2}, "target": "lover"},
+      "wander": {"base": 0.1, "values": {"freedom": 0.4, "comfort": 0.1}},
+      "pray": {"base": -0.05, "values": {"faith": 0.6}},
+      "feast": {"base": 0.0, "values": {"comfort": 0.4}},
+      "quit_work": {"base": -0.2, "values": {"freedom": 0.3, "order": -0.3, "comfort": 0.1}, "mood_below": 0.35},
+      "start_project": {"base": 0.0, "values": {"comfort": 0.2, "craft": 0.3, "order": 0.1}, "target": "build"},
+      "steal": {"base": -0.3, "values": {"freedom": 0.2, "order": -0.4, "standing": 0.1}, "mood_below": 0.3},
+      "leave": {"base": -0.1, "values": {"freedom": 0.4, "kin": -0.3, "order": -0.1}, "mood_below": 0.25}
+    },
+    "grievance_def": "a leave whim raises a grievance others can see: the person names the thought that weighs most on them and a deadline of deadline_days; anyone on the map whose opinion of them is 0 or more is drawn to a visit or gift whim toward them, its score raised by answer_bonus (doubled for family); each such visit is an answer, and answers answers or a mood at or above resolve_mood settles it; at the deadline it lapses into a chronicle line and the person sets out to leave in the game's own give-up-and-leave state (society.json departure)",
+    "grievance": {"deadline_days": 3, "resolve_mood": 0.45, "answers": 2, "answer_bonus": 0.4, "importance": 6, "memory": "{subject} said they will leave within {days} days: {cause}."},
+    "goals": {
+      "held": 2,
+      "keep_score": 0.2,
+      "add_score": 0.3,
+      "hours": 48,
+      "work": {"base": 0.25, "values": {"craft": 0.4, "standing": 0.2}, "passion": 0.15},
+      "build": {"base": 0.15, "values": {"comfort": 0.3, "safety": 0.2, "order": 0.2}},
+      "social": {"base": 0.1, "values": {"kin": 0.5}, "opinion": 0.004},
+      "avoid": {"base": 0.05, "values": {"safety": 0.2, "freedom": 0.1}, "opinion": 0.005},
+      "acting_def": "a social goal raises its person's social value by social_favour times the goal's weight and makes them the friend a visit or gift whim reaches for even below friend_opinion, adding the weight to that whim's score; an avoid goal lowers it by avoid_favour, makes them the target of the avoid whim only, removes them from every approach whim (confront, visit, gift, court, answering a grievance) and skips them as a chat partner like an avoid whim; a wish naming a build target, a work type or exactly one person on the same map becomes a goal of wish_weight that counts against held, and a model's wish only when the rules proposed that goal",
+      "social_favour": 3,
+      "avoid_favour": 3,
+      "wish_weight": 0.5
+    },
+    "build_targets_def": "the build a person sets their mind on follows the value that weighs most in it",
+    "build_targets": {"comfort": "bed", "safety": "wall", "order": "stockpile", "craft": "table", "kin": "table", "faith": "room", "standing": "room", "freedom": "chair"},
+    "drift": {
+      "cap": 0.4,
+      "rules": [
+        {"id": "death_seen", "kind": "death", "related": false, "shift": {"bravery": -0.03, "self_preservation": 0.04}},
+        {"id": "kin_died", "kind": "death", "related": true, "shift": {"self_preservation": 0.04, "aggression": 0.05, "loyalty": 0.03}},
+        {"id": "rescued", "kind": "rescued", "shift": {"loyalty": 0.08, "bravery": 0.03}},
+        {"id": "downed", "kind": "downed", "shift": {"self_preservation": 0.06, "recklessness": -0.04}},
+        {"id": "betrayed", "kind": "betrayed", "shift": {"loyalty": -0.06, "aggression": 0.04}},
+        {"id": "success", "kind": "success", "shift": {"bravery": 0.04, "discipline": 0.04}},
+        {"id": "badly_hurt", "kind": "wounded", "min_importance": 6, "shift": {"pain_tolerance": 0.04, "self_preservation": 0.03}}
+      ]
+    }
+  },
+  "senses": {
+    "def": "Source/Narrative/Values.cs senses what leaves no memory on its own, for every humanlike: a listed hediff at or above its severity becomes a hardship memory and going down a downed memory, each at most once per repeat_hours per person and kind through the map's saved cooldown table",
+    "repeat_hours": 48,
+    "hardship": {
+      "Malnutrition": {"severity": 0.2, "importance": 6, "memory": "I went hungry until my body began to waste."},
+      "Hypothermia": {"severity": 0.25, "importance": 6, "memory": "The cold got into my bones and nearly took me."},
+      "Heatstroke": {"severity": 0.25, "importance": 6, "memory": "The heat nearly broke me."}
+    },
+    "downed": {"importance": 6, "memory": "I went down and could not get up."}
   },
   "identity": {
     "conduct": {
@@ -168,7 +239,44 @@
         "word": "hard-working",
         "delta": 0.2,
         "memory": "I saw {subject} work through the night."
+      },
+      "rescued": {
+        "word": "brave",
+        "delta": 0.25,
+        "memory": "I saw {subject} carry {target} to safety."
+      },
+      "tended": {
+        "word": "kind",
+        "delta": 0.1,
+        "memory": "I saw {subject} tend {target}'s wounds."
+      },
+      "idled": {
+        "word": "lazy",
+        "delta": 0.1,
+        "memory": "I saw {subject} idle away the working hours."
       }
+    },
+    "job_events_def": "a colonist seen doing one of these jobs gives every onlooker in sight within witness_radius the named event; target is the job's first target. Rescue and treatment are observed separately when they happen.",
+    "job_events": {},
+    "rescued_memory": {"importance": 7, "memory": "{subject} carried me to safety when I could not stand."},
+    "idle_def": "a colonist seen wandering idle in these jobs for idle_samples schedule samples in a row, awake and not in a sleep or recreation hour, gives onlookers the idled event",
+    "idle_jobs": ["Wait_Wander", "GotoWander"],
+    "idle_samples": 16,
+    "betrayal_def": "an interaction whose belief word is listed in words, from someone the recipient's opinion of was at or above opinion becomes a betrayed memory, which the values and temperament rules read",
+    "betrayal": {"opinion": 20, "importance": 6, "words": ["cruel"],"memory": "{subject}, whom I trusted, turned on me."},
+    "regard_def": "how what one person believes of another moves a choice: each held belief adds confidence times the weight for its word in the context; request and social are in acceptance and social-value units, authority in opinion points averaged with the colony's opinion of a leader",
+    "regard": {
+      "request": {"lazy": -0.6, "hard-working": 0.3, "cowardly": -0.4, "brave": 0.2, "cruel": -0.4, "kind": 0.25, "sly": -0.4, "honest": 0.25},
+      "authority": {"cowardly": -30, "brave": 20, "lazy": -20, "hard-working": 15, "cruel": -20, "kind": 15, "sly": -25, "honest": 15},
+      "social": {"cruel": -4, "kind": 3, "rough": -2, "gentle": 2, "cowardly": -1.5, "brave": 1, "sly": -2, "honest": 1, "lazy": -1}
+    },
+    "kinds_def": "a belief about the person spoken to scales the chance of reaching for an interaction kind by 1 plus confidence times the weight, kept between 0.2 and 3",
+    "kinds": {
+      "cowardly": {"Slight": 0.8, "Insult": 0.5, "KindWords": -0.4},
+      "lazy": {"Slight": 0.6, "KindWords": -0.3},
+      "cruel": {"KindWords": -0.6, "Insult": 0.4, "DeepTalk": -0.4},
+      "kind": {"KindWords": 0.8, "DeepTalk": 0.5, "Insult": -0.6, "Slight": -0.6},
+      "brave": {"KindWords": 0.3, "Slight": -0.4}
     },
     "interactions": {
       "Insult": {

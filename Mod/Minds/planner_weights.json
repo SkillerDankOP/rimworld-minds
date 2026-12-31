@@ -1,7 +1,7 @@
 {
   "format": "minds-planner-weights-v2",
   "build": {
-    "def": "Placement capabilities a deciding pawn invokes: sizes in cells, search radius, field scoring, the wider and smaller fallback plot a sparse biome needs, the greenhouse a groundless colony walls instead: its basin count, basins per row, least lamp glow radius, least room side and how long a blocked attempt waits, wishes, room sizing, how many rooms may stand unfinished at once and when an unfinished one stops counting, the cold outlook and the climate forecast's samples per day, the climate objective's market value worth one unit of effort, the options it keeps and the actions one decision takes, the conduit search, the least work a placed building must take, and the corpse dump's side and its least distance from the colony and its rooms",
+    "def": "Placement capabilities a deciding pawn invokes: sizes in cells, search radius, field scoring, the wider and smaller fallback plot a sparse biome needs, the greenhouse a groundless colony walls instead: its basin count, basins per row, least lamp glow radius, least room side and how long a blocked attempt waits, wishes, room sizing, how many rooms may stand unfinished at once and when an unfinished one stops counting, the cold outlook and the climate forecast's samples per day, the climate objective's market value worth one unit of effort, the options it keeps and the actions one decision takes, the hours an option that was open but not carried out waits before it is offered again, the hours before a colonist is asked again to wear a garment of the same kind, gets another garment crafted for them or loses one it put on to another planner, the most devices of one kind a room's plan may need, the conduit search, the least work a placed building must take, and the corpse dump's side and its least distance from the colony and its rooms",
     "search_radius": 30,
     "stockpile_size": 6,
     "dump_size": 4,
@@ -19,7 +19,6 @@
     "fertility_score": 100,
     "distance_penalty": 0.5,
     "tree_penalty": 2,
-    "wish_wall_length": 5,
     "stone_batch": 200,
     "stone_wood_floor": 150,
     "wish_room_interior": 3,
@@ -36,13 +35,16 @@
     "climate_value_scale": 100,
     "climate_options": 48,
     "climate_actions": 3,
+    "climate_retry_hours": 6,
+    "climate_wear_hours": 24,
+    "climate_max_devices": 4,
     "min_work_to_build": 1,
     "rooms_building_at_once": 3,
     "stale_room_days": 2,
     "conduit_search_radius": 40
   },
   "work": {
-    "def": "Colony work allocation: a work type with runnable native jobs is worth base_demand plus the largest demand of the concerns whose outcome bindings name it, and staffs at most one pawn per job; a pawn's fit is its skill level with passion (unskilled_level for work without skills), trait and narrative goal terms over skill_scale, at least fit_floor, times its lowest required capacity; values within tie_tolerance keep the game's own work order; the researcher ranks open projects by the highest weight of the needs they serve, food and heat only while short, cheapest first",
+    "def": "Colony work allocation: a work type with runnable native jobs is worth base_demand plus the largest demand of the concerns whose outcome bindings name it, and staffs at most one pawn per job; a pawn's fit is its skill level with passion (unskilled_level for work without skills), trait and narrative goal terms over skill_scale, at least fit_floor, times its lowest required capacity; values within tie_tolerance keep the game's own work order; the researcher rates each open project by the best need weight times its intensity of anything it leads to, over the research left to get there (food and heat from their own unlock gains, other needs while the unlock serves them), cheapest first; in a crisis a project the mod set yields to one rated research_switch_cost above it",
     "minor_passion_bonus": 3,
     "major_passion_bonus": 6,
     "unskilled_level": 6,
@@ -89,6 +91,7 @@
         "Hauling": -2
       }
     },
+    "research_switch_cost": 0.5,
     "research_needs": {
       "food": 5,
       "heat": 4,
@@ -98,14 +101,20 @@
     }
   },
   "schedule": {
-    "def": "Timetables a pawn sets for itself: sleep hours and night starts, a night owl's start, and the margin over its safe heat at which it sleeps through the hottest hours",
+    "def": "Timetables a pawn sets for itself: sleep hours and night starts, a night owl's start, and the margin over its safe heat at which it sleeps through the hottest hours; a pawn moves to another bed, with its lover to a shared one, when the sleep thoughts it expects there beat its own by bed_move_mood mood points; a pawn whose mood is within relief_break_margin of its minor break threshold turns its next relief_break_hours work or anything hours into recreation (the first into sleep while tired), and one with joy under relief_joy_level its next relief_joy_hours, for relief_days, unless a crisis, threat or unanswered fire holds",
     "sleep_hours": 8,
     "sleep_start": 22,
     "night_owl_sleep_start": 10,
-    "siesta_margin_celsius": -4
+    "siesta_margin_celsius": -4,
+    "bed_move_mood": 3,
+    "relief_break_margin": 0.08,
+    "relief_joy_level": 0.25,
+    "relief_break_hours": 4,
+    "relief_joy_hours": 2,
+    "relief_days": 1
   },
   "supply": {
-    "def": "Supply capabilities and ColonyNeeds: claim radius, the food days under which forbidden food anywhere is claimed, stock per colonist (under the unpause stock a cook with nothing to cook on lays a campfire), worn apparel cutoff, logging batch, the ingredient radius a meal bill searches and the healroot harvest radius; the food objective projects food_window_days ahead, or to the first harvest after the coming stretch in which no crop sown would ripen before its frost, cuts crops the frost would kill once the frost is frost_harvest_lead_days beyond the cutting time, searches food_radius times one plus the food demand for prey and wild plants, weighs food_options of each kind and takes up to food_actions per decision, turns effort into delay by the share of a day work_share, accepts a hunt only while its expected colonist loss (the revenge chance over the hits times the share of colonists logged revenge fights lost at the colony's odds, a fight every colonist went down in counting whole, and the worst logged band when the prey's death action is dangerous in melee, crisis_outcomes.json) stays under the starvation deaths it prevents (the forecast shortfall days its meat closes times the logged starvation deaths per starving colonist-day), after every riskless option the decision can still take, and divides an option's gain by one plus its effort, risk_cost times its risk and precept_cost times the share of colonists whose ideo rejects the kill; the meal and medicine stock per colonist are also the demand production capacity bills the shortfall of",
+    "def": "Supply capabilities and ColonyNeeds: claim radius, the food days under which forbidden food anywhere is claimed, stock per colonist (under the unpause stock a cook with nothing to cook on lays a campfire), worn apparel cutoff, logging batch, the ingredient radius a meal bill searches and the healroot harvest radius; the food objective projects food_window_days ahead, or to the first harvest after the coming stretch in which no crop sown would ripen before its frost, cuts crops the frost would kill once the frost is frost_harvest_lead_days beyond the cutting time and an unripe crop otherwise only when cutting it leaves fewer short days than waiting, searches food_radius times one plus the food demand for prey and wild plants, weighs food_options of each kind and takes up to food_actions per decision, turns effort into delay by the share of a day work_share, accepts a hunt only while its expected colonist loss (the revenge chance over the hits times the share of colonists logged revenge fights lost at the odds of the hunter alone, never a prey that the hunter or the weakest armed hunter would fight below the crisis subdue_margin, a fight every colonist went down in counting whole, and the worst logged band when the prey's death action is dangerous in melee, crisis_outcomes.json) stays under the starvation deaths it prevents (the forecast shortfall days its meat closes times the logged starvation deaths per starving colonist-day), after every riskless option the decision can still take, and divides an option's gain by one plus its effort, risk_cost times its risk and precept_cost times the share of colonists whose ideo rejects the kill, takes first what closes the food_window_days gap most while that gap is open, and lays no new field while the unsown backlog of every field, food or not, needs more than sow_backlog_days of the observed sowing, and keeps a laid field's crop for its grow days; hunt designations are sized to the near shortfall over the safe prey's meat, a fishing zone is laid on the richest reachable water when fishing exists, and a colony animal is slaughtered only when nothing else closes the near shortfall, its market value over slaughter_value_scale added to its cost; the meal and medicine stock per colonist are also the demand production capacity bills the shortfall of; a tree is felled for wood only while its yield times log_mood_days times the wood shortfall share outweighs the mood-days its cut costs the colony's precept holders",
     "claim_radius": 30,
     "urgent_food_days": 2,
     "meals_per_colonist": 4,
@@ -123,10 +132,13 @@
     "work_share": 0.4,
     "frost_harvest_lead_days": 1,
     "risk_cost": 2,
-    "precept_cost": 0.5
+    "precept_cost": 0.5,
+    "log_mood_days": 1.5,
+    "sow_backlog_days": 1,
+    "slaughter_value_scale": 100
   },
   "crisis": {
-    "def": "Crisis capabilities: the bleed rate that makes a colonist a patient, the least hours colonists stay in the retreat area and the hours it holds after the predator last hunted, how far a predator must be from a downed colonist before the doctor may fetch it, the nutrition days and hungry hours that put meals in the dining room, the hours without a meal and raw food days that open raw food, the stove fuel fraction that pulls a hauler, when colonists close in on a hostile animal or an ally in an aggressive mental state (the square-law odds of the responders' damage per second and armoured health against the attacker's reach subdue_margin, or protect_margin while its target is down or no faster than it, unless crisis_outcomes.json holds the margin its logged outcomes support; the strongest willing colonists join a melee subdue until their odds reach the margin, with no cap, rechecked every subdue_recheck_ticks) and when they back off avoid_cells instead (within the attacker's move speed times avoid_seconds), how much sooner than any raider a rescuer must reach a downed colonist (rescue_lead), the hours of posture control without damage dealt or taken after which a colonist is released to vanilla for as long, and the readiness priors: the engagement distance, the damage per second and armoured health a raid carries per threat point before raids are seen (worth readiness_prior_points of observed raid points), and the highest readiness ratio reported",
+    "def": "Crisis capabilities: the bleed rate that makes a colonist a patient, the least hours colonists stay in the retreat area and the hours it holds after the predator last hunted, how far a predator must be from a downed colonist before the doctor may fetch it, the nutrition days and hungry hours that put meals in the dining room, the hours without a meal and raw food days that open raw food, the stove fuel fraction that pulls a hauler, when colonists close in on a hostile animal or an ally in an aggressive mental state (the square-law odds of the responders' damage per second and armoured health against the attacker's reach subdue_margin, or protect_margin while its target is down or no faster than it, unless crisis_outcomes.json holds the margin its logged outcomes support; the strongest willing colonists join a melee subdue until their odds reach the margin, with no cap, rechecked every subdue_recheck_ticks) and when they back off avoid_cells instead (within the attacker's move speed times avoid_seconds), how much sooner than any raider a rescuer must reach a downed colonist (rescue_lead), the hours of posture control without damage dealt or taken after which a colonist is released to vanilla for as long, and the readiness priors: the engagement distance, the damage per second and armoured health a raid carries per threat point before raids are seen (worth readiness_prior_points of observed raid points), and the highest readiness ratio reported; fire: colony buildings, plans, zones and colonists within fire_near_cells of a fire are threatened by it, fires within fire_cluster_cells form one front, a front gets fire_staff_factor times the firefighters that beat its size within fire_beat_ticks over its growth (Fire's own growth, spread and beat-fire constants read from the game), colonists keep fire_flee_cells from a front the able firefighters cannot beat within fire_horizon_ticks, one front's alarm line repeats at most every fire_alarm_ticks, rain over fire_rain_rate (the rate Fire.DoComplexCalcs tests) counts against unroofed fires, a firefighter is queued fire_queue fires, and burned planned structures are placed again after fire_settle_ticks without fire. Care: patients are ranked by the game's ticks to death from blood loss or a lethal disease that outruns immunity; a patient under care_critical_hours gets the best medicine, a lighter one herbal, or industrial only above care_reserve; a doctor leaves a tend only for a patient care_switch_factor times nearer death. Arms: a colonist wielding a weapon its ideoligion despises takes up one it regards better whose damage per second is at least weapon_adequacy of the despised one's, and neither equips nor crafts a despised weapon while such an alternative lies on the map. Doses: a colonist in lasting pain (scars, chronic illness or tended wounds) takes a drug it may take, its policy allows and whose addictiveness is at most pain_addiction_max, when the drug lowers its pain thought; one in withdrawal rides it out on lighter hours, or doses when its mood nears a break and the drug is at hand; at most one dose every dose_hours",
     "bleed_rate": 0.01,
     "predator_retreat_hours": 8,
     "retreat_hold_hours": 2,
@@ -148,10 +160,26 @@
     "readiness_dps_per_point": 0.035,
     "readiness_hp_per_point": 0.75,
     "readiness_prior_points": 200,
-    "readiness_ceiling": 4
+    "readiness_ceiling": 4,
+    "fire_near_cells": 8,
+    "fire_cluster_cells": 3,
+    "fire_beat_ticks": 2500,
+    "fire_horizon_ticks": 7500,
+    "fire_alarm_ticks": 2500,
+    "fire_flee_cells": 12,
+    "fire_settle_ticks": 2500,
+    "fire_rain_rate": 0.01,
+    "fire_queue": 3,
+    "fire_staff_factor": 2,
+    "care_critical_hours": 6,
+    "care_switch_factor": 4,
+    "care_reserve": 2,
+    "weapon_adequacy": 0.75,
+    "pain_addiction_max": 0.02,
+    "dose_hours": 12
   },
   "concern": {
-    "def": "Concern utilities: missing, pressing and room are the levels a concern reaches, and the food and climate concerns are their objectives' demand times urgent; a bystander weighs a concern by bystander_factor and asks its authority; passion, goal, need and task bonuses and the trait table shift one pawn's utility; a concern fires at or above its threshold; the idle concern weighs a pawn's idle span against idle_ramp_hours, a span that ends only after idle_grace_hours of steady work, and stands down in a threat, and progress names the concerns whose threshold rises with the colony's stage",
+    "def": "Concern utilities: missing, pressing and room are the levels a concern reaches, and the food and climate concerns are their objectives' demand times urgent; a bystander weighs a concern by bystander_factor and asks its authority; passion, goal, need and task bonuses shift one pawn's utility; a concern fires at or above its threshold; the idle concern weighs a pawn's idle span against idle_ramp_hours, a span that ends only after idle_grace_hours of steady work, and stands down in a threat, and progress names the concerns whose threshold rises with the colony's stage",
     "urgent": 1.5,
     "missing": 1,
     "pressing": 0.7,
@@ -200,44 +228,28 @@
       "ambition": 0.4,
       "stone": 0.45,
       "ritual": 0.35,
-      "protect": 0.45
+      "protect": 0.45,
+      "fire": 0.5,
+      "sleep": 0.5,
+      "relief": 0.5,
+      "arms": 0.5,
+      "pain": 0.5,
+      "withdrawal": 0.5
     },
     "progress": {
       "tidy": 0.5,
       "idle": 0.5
-    },
-    "traits": {
-      "Gourmand": {
-        "meals": 0.15
-      },
-      "Bloodlust": {
-        "hunt": 0.1,
-        "defense": 0.1
-      },
-      "Wimp": {
-        "defense": -0.2
-      },
-      "Kind": {
-        "mood": 0.15
-      },
-      "Greedy": {
-        "projects": 0.1
-      },
-      "Ascetic": {
-        "projects": -0.2
-      },
-      "Undergrounder": {
-        "projects": -0.1
-      }
     }
   },
   "deliberation": {
-    "def": "Deliberation cadence and delegation: deliberations per pawn and day, the window for the first one, the least gap before a wake, how often the people, map and weather parts of a colony snapshot refresh in ticks, the backoff after a decision that changed nothing, decisions tried per deliberation, how long an accepted task lasts and an asker waits before asking again, acceptance = base + opinion x points + mood x (mood - 0.5) + traits against the threshold, the speaker's social and opinion weights, the mood a role's holder must keep over its break threshold after the claim, which stands only while the believers' vacancy thoughts outweigh the holder's expectation and apparel cost, and how many decisions and asks a mind keeps",
+    "def": "Deliberation cadence and delegation: deliberations per pawn and day, the window for the first one, the least gap before a wake, how often the people, map and weather parts of a colony snapshot refresh in ticks, the backoff after a decision that changed nothing (doubling at most backoff_doublings times, lifted once a bound input moves backoff_reset_units of its unit beyond its drift), decisions tried per deliberation, how long an accepted task lasts and an asker waits before asking again, acceptance = base + opinion x points + mood x (mood - 0.5) + traits against the threshold, the speaker's social and opinion weights, the mood a role's holder must keep over its break threshold after the claim, which stands only while the believers' vacancy thoughts outweigh the holder's expectation and apparel cost, and how many decisions and asks a mind keeps",
     "per_day": 4,
     "first_window_hours": 2,
     "wake_gap_hours": 1,
     "backoff_hours": 6,
     "backoff_max_days": 4,
+    "backoff_doublings": 8,
+    "backoff_reset_units": 2,
     "attempts_per_deliberation": 2,
     "task_hours": 24,
     "ask_cooldown_hours": 72,

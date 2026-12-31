@@ -2,7 +2,7 @@
   "format": "minds-ambition-v2",
   "def": "Source/Narrative/Ambitions.cs holds each colonist's personal ambitions; Source/Colony/Ambition.cs turns the wants they back into room proposals. A want names the room role and score stage it is satisfied by (room) or the role at all (room_absent), the stage and colonist count that make it affordable, the ambition families that back it (for) and the backing it needs (support, want_support when absent); count_per adds one room per that many colonists; a mastery ambition backs only the rooms its skill's benches work best in",
   "personal": {
-    "def": "a colonist holds up to held ambitions of distinct families, each sampled from a softmax over candidate scores with temperature, never below min_score; an ambition is reviewed every review_ticks, fulfilled when its metric reaches the goal, abandoned when its progress stalls for stall_days, and not taken again for cooldown_days; mastery and guardian ambitions add a work goal of goal_weight times the ambition's weight that lasts goal_hours past each review; kept settled ambitions stay for the Mind tab and the prompt",
+    "def": "a colonist holds up to held ambitions of distinct families, each candidate's score raised or lowered by the colonist's values (values.json ambitions) and sampled from a softmax over candidate scores with temperature, never below min_score; an ambition is reviewed every review_ticks, fulfilled when its metric reaches the goal, abandoned when its progress stalls for stall_days, and not taken again for cooldown_days; mastery and guardian ambitions add a work goal of goal_weight times the ambition's weight that lasts goal_hours past each review; kept settled ambitions stay for the Mind tab and the prompt",
     "held": 2,
     "temperature": 0.35,
     "min_score": 0.25,
@@ -55,19 +55,6 @@
         "axes": {"discipline": 0.4, "loyalty": 0.4},
         "rituals_target": 2
       }
-    },
-    "temperament_concerns_def": "a concern's personal bonus adds each listed axis value of the colonist times the weight, temperament and social axes alike, so the same situation moves different colonists to different concerns",
-    "temperament_concerns": {
-      "bravery": {"defense": 0.12, "hunt": 0.06},
-      "aggression": {"hunt": 0.08, "defense": 0.06},
-      "self_preservation": {"shelter": 0.08, "climate": 0.06, "hospital": 0.05},
-      "loyalty": {"hospital": 0.08, "role": 0.06, "recruit": 0.04},
-      "discipline": {"tidy": 0.08, "upkeep": 0.06, "stockpile": 0.05},
-      "recklessness": {"tidy": -0.06, "ambition": 0.06},
-      "warmth": {"mood": 0.1, "ritual": 0.08, "meals": 0.04},
-      "dominance": {"role": 0.08, "projects": 0.06, "recruit": 0.06},
-      "sociability": {"mood": 0.06, "projects": 0.05},
-      "appetite": {"meals": 0.08, "mood": 0.05}
     }
   },
   "wants": [

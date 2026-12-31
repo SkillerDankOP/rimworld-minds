@@ -31,6 +31,7 @@ internal sealed class ColonyNeeds
     internal bool HasGrowingZone;
     internal int GrowingCells;
     internal int Wood;
+    internal bool TreesSpared;
     internal int Stone;
     internal ThingDef StoneStuff;
     internal int StoneStuffCount;
@@ -52,6 +53,7 @@ internal sealed class ColonyNeeds
     internal float MoodSum;
     internal Dictionary<ThingDef, int> Items = new();
     internal Dictionary<ThingDef, int> Committed = new();
+    internal IReadOnlySet<int> PausedConstruction;
 
     internal float NutritionDays => DailyFoodFall > 0f ? Mathf.Min(Nutrition / DailyFoodFall, MaxNutritionDays) : MaxNutritionDays;
 
@@ -273,7 +275,7 @@ internal sealed class ColonyNeeds
                 stone[def] = stone.GetValueOrDefault(def) + thing.stackCount;
                 Stone += thing.stackCount;
             }
-            else if (IsFood(def) && !thing.IsNotFresh())
+            else if (IsFood(def) && !thing.IsNotFresh() && thing.IsSociallyProper(null, forPrisoner: false))
             {
                 Nutrition += def.GetStatValueAbstract(StatDefOf.Nutrition) * thing.stackCount;
                 Meals += def.ingestible.IsMeal ? thing.stackCount : 0;
@@ -325,7 +327,9 @@ internal sealed class ColonyNeeds
 
     private void CountConstruction(Map map)
     {
-        List<CellRect> hospitals = ColonyMindComponent.For(map)?.rooms.Where(room => room.role == RoomPlanner.Hospital).Select(room => room.rect).ToList() ?? new List<CellRect>();
+        ColonyMindComponent state = ColonyMindComponent.For(map);
+        PausedConstruction = ConstructionCommitments.Paused(state, Find.TickManager.TicksGame);
+        List<CellRect> hospitals = state?.rooms.Where(room => room.role == RoomPlanner.Hospital).Select(room => room.rect).ToList() ?? new List<CellRect>();
         foreach (Thing thing in map.listerThings.ThingsInGroup(ThingRequestGroup.Blueprint).Concat(map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingFrame)))
         {
             if (thing.Faction != Faction.OfPlayer || thing is not (Blueprint_Build or Frame))
@@ -333,6 +337,7 @@ internal sealed class ColonyNeeds
                 continue;
             }
             PendingBlueprints++;
+            if (PausedConstruction.Contains(thing.thingIDNumber)) continue;
             if (thing is IConstructible constructible)
             {
                 foreach (ThingDefCountClass cost in constructible.TotalMaterialCost())
@@ -398,6 +403,7 @@ internal sealed class ColonyView
     internal RenovationProposal Expansion;
     private int upkeepAuditTick = -1;
     internal List<ResearchProjectDef> ResearchOpen;
+    internal ResearchChoice ResearchRedirect;
     private readonly Dictionary<WorkTypeDef, Authority.Holder> workHolders = new();
 
     internal static ColonyView Compute(Map map, ColonyMindComponent state, int now)
@@ -467,9 +473,11 @@ internal sealed class ColonyView
         c.DiningRoom = RoomPlanner.HasRoom(Map, State, RoomPlanner.Dining);
         c.HospitalRoom = RoomPlanner.HasRoom(Map, State, RoomPlanner.Hospital);
         c.WorkshopRoom = RoomPlanner.HasRoom(Map, State, RoomPlanner.Workshop);
-        c.WoodPending = SupplyPlanner.PendingWood(Map, Anchor);
-        c.WoodSource = SupplyPlanner.WoodSource(Map);
+        c.WoodPending = SupplyPlanner.PendingWood(Map, Needs.Colonists);
         c.WoodWanted = supply.LoggingBatchWood;
+        SupplyPlanner.ChopPlan chop = SupplyPlanner.PlanChop(Map, Anchor, Needs.Colonists, Needs.Wood, c.WoodWanted);
+        Needs.TreesSpared = chop.Trees.Count == 0 && chop.Spared > 0;
+        c.WoodSource = chop.Trees.Count > 0 || Needs.TreesSpared && State.cooldowns.Ready(Cooldowns.TreeSpare, now, GenDate.TicksPerDay);
         c.Stone = Needs.Stone;
         c.StoneWanted = SupplyPlanner.StoneActionable(Map, Needs, Anchor) ? Needs.StoneWanted : 0;
         Food = FoodSecurity.Current(State, Needs, Anchor, now);
@@ -480,11 +488,12 @@ internal sealed class ColonyView
         c.FoodLabour = Food.Labour;
         c.FoodOptions = Food.Options.Count(option => option.Blocker == null && option.Gain >= FoodSecurity.MinimumGain(Food));
         c.HuntsPending = Map.designationManager.SpawnedDesignationsOfDef(DesignationDefOf.Hunt).Count();
+        c.HuntWeapon = c.HuntsPending > 0 && Map.listerThings.ThingsInGroup(ThingRequestGroup.Weapon).Any(t => t.Spawned && SupplyPlanner.Hunts(t) && !t.IsForbidden(Faction.OfPlayer));
         Unreachable.Clear();
         Unreachable.AddRange(CrisisPlanner.Unreachable(Map, State, Needs.Colonists));
         c.Unreachable = Unreachable.Count;
         c.MedicalBed = CrisisPlanner.HasMedicalBed(Map);
-        c.CareBelow = CrisisPlanner.CareBelow(Needs, State).Count;
+        c.CareBelow = CrisisPlanner.CareDue(Needs, State).Count;
         c.HerbalBilled = CrisisPlanner.HerbalBilled(Map);
         c.UnmarkedHospitalBeds = RoomPlanner.UnmarkedHospitalBeds(Map, State).Count;
         c.ApparelBill = RoomPlanner.HasApparelBill(Map);
@@ -498,12 +507,17 @@ internal sealed class ColonyView
         c.ClimatePawns = Climate.Pawns.Count(p => p.Cold + p.Heat > 0f);
         c.ClimateOptions = ClimatePreparedness.OpenOptions(Climate);
         c.ClimateResearch = Climate.Wanted;
+        c.ColdUnsheltered = Climate.UnsafeCold && !ClimatePreparedness.HeatedRoom(Map);
         c.RetreatOver = CrisisPlanner.RetreatOver(Map, State, now);
         ResearchBenches = Research.Benches(Map);
-        ResearchOpen = Research.Idle && ResearchBenches.Count > 0 ? Research.Available(ResearchBenches) : new List<ResearchProjectDef>();
+        ResearchOpen = ResearchBenches.Count > 0 ? Research.Available(ResearchBenches) : new List<ResearchProjectDef>();
         c.ResearchOpen = ResearchOpen.Count;
-        c.ResearchIdle = ResearchOpen.Count > 0;
-        c.FoodResearch = c.ResearchIdle ? FoodSecurity.ResearchFor(Food, ResearchOpen) : null;
+        c.ResearchIdle = Research.Idle && ResearchOpen.Count > 0;
+        bool crisis = !c.ResearchIdle && ResearchOpen.Count > 0 && Find.ResearchManager.GetProject()?.defName == State.researchSet
+            && CrisisPlanner.Assess(Needs.Colonists, () => (Needs.NutritionDays, Climate)) != null;
+        c.FoodResearch = c.ResearchIdle || crisis ? FoodSecurity.ResearchFor(Food, ResearchOpen) : null;
+        ResearchRedirect = crisis ? Research.Redirect(ResearchOpen, c, ResearchBenches) : null;
+        c.ResearchRedirect = ResearchRedirect != null;
         c.ResearchBenchWanted = ResearchBenches.Count == 0 && !Research.BenchPending(Map) && Research.Plan(Map, Needs, State) != null;
         c.Threat = Threat != null;
         Shelter.Fill(c, Map, now);
@@ -521,7 +535,7 @@ internal sealed class ColonyView
         State.stageReached = Stage.Reached(State, Map, now);
         RenovationProposal best = null;
         float bestShare = 0f;
-        foreach (RenovationProposal proposal in Renovation.Audit(Map))
+        foreach (RenovationProposal proposal in Renovation.Audit(Map, Needs))
         {
             float share = 1f;
             foreach (RenovationMaterial material in proposal.Materials)
@@ -751,10 +765,11 @@ internal sealed class ColonyView
         c.Colonists = Needs.Colonists.Count;
         c.NutritionDays = Needs.NutritionDays;
         c.Meals = Needs.Meals;
+        c.MealDays = Needs.DailyFoodFall > 0f ? Needs.Meals * ThingDefOf.MealSimple.GetStatValueAbstract(StatDefOf.Nutrition) / Needs.DailyFoodFall : 0f;
         c.MealsWanted = Needs.MealsWanted;
         c.MealsEmptyHours = State.mealsEmptySince < 0 ? 0f : (float)(now - State.mealsEmptySince) / GenDate.TicksPerHour;
         c.HungryLong = State.hungrySince.Values.Count(since => now - since >= crisis.MealHungryHours * GenDate.TicksPerHour);
-        c.RawOpen = CrisisPlanner.RawOpen(Needs) || now - State.lastRawFoodTick < GenDate.TicksPerDay;
+        c.RawOpen = CrisisPlanner.RawOpen(Needs) || !State.cooldowns.Ready(Cooldowns.RawFood, now, GenDate.TicksPerDay);
         c.RawFood = CrisisPlanner.RawStock(Needs).Count > 0;
         c.HasStockpile = Needs.HasStockpile;
         c.BedsNeeded = Needs.BedsNeeded;
@@ -778,7 +793,7 @@ internal sealed class ColonyView
         c.SeatsUnbuilt = RoomPlanner.SeatsShort(Map, Needs, pending: false);
         c.DiningUnbuilt = State.rooms.Any(room => room.role == RoomPlanner.Dining && !RoomPlanner.Built(Map, room));
         c.HospitalUnbuilt = State.rooms.Any(room => room.role == RoomPlanner.Hospital && !RoomPlanner.Built(Map, room));
-        c.PatientsUnrested = CrisisPlanner.Unrested(Patients).Count;
+        c.PatientsUnrested = CrisisPlanner.Unrested(Patients, Needs.Colonists).Count;
         c.IncapacitatedWards = CrisisPlanner.Wards(Map).Count;
         c.Diseased = Patients.Count(CrisisPlanner.Diseased);
         c.Medicine = Needs.Medicine;

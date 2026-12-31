@@ -80,6 +80,7 @@ internal static class CapabilityPlanner
     internal const string Cold = "cold_protection";
     internal const string Thermal = "thermal_comfort";
     internal const string Rest = "rest_support";
+    private const string InstallKind = "install";
     private static ExecutionLimits Limits => ColonyDecisionContract.Current.Execution;
     private const int VetoLimit = 2;
     internal static string[] Goals => ObjectiveModel.PawnObjectives.Select(o => o.Id).Append(Cold).ToArray();
@@ -140,8 +141,9 @@ internal static class CapabilityPlanner
 
     private static Dictionary<int, Thing> ThingIndex(Map map)
     {
-        var index = new Dictionary<int, Thing>();
-        foreach (Thing thing in map.listerThings.AllThings)
+        List<Thing> mapThings = map.listerThings.AllThings;
+        var index = new Dictionary<int, Thing>(mapThings.Count);
+        foreach (Thing thing in mapThings)
         {
             index.TryAdd(thing.thingIDNumber, thing);
             if (thing is MinifiedThing packed && packed.InnerThing != null) index.TryAdd(packed.InnerThing.thingIDNumber, packed.InnerThing);
@@ -274,11 +276,7 @@ internal static class CapabilityPlanner
         if (next == null) { state.Skip("capability", blocked ?? "no_demand", now); return; }
         try
         {
-            if (ColonyMindComponent.SliceSelect)
-            {
-                state.selectRun = new SelectRun { Pawn = next, Tick = now, Deadline = state.SelectDeadline(now) };
-            }
-            else Select(state, next, now);
+            state.selectRun = new SelectRun { Pawn = next, Tick = now, Deadline = state.SelectDeadline(now) };
         }
         catch (Exception error)
         {
@@ -562,14 +560,13 @@ internal static class CapabilityPlanner
                 bool repeat = mind?.decisions.LastOrDefault() is MindDecision last && last.text == phrase && now - last.tick < GenDate.TicksPerDay;
                 if (!repeat)
                 {
-                    Chronicle.Add(Chronicle.Decision, pawn, phrase.CapitalizeFirst() + ".", reason);
-                    mind?.AddDecision(new MindDecision { tick = now, kind = selected.Reason, text = phrase, reason = reason }, PlannerWeights.Deliberation.DecisionsKept);
+                    DecisionRecord.Write(pawn, selected.Reason, phrase, reason);
                 }
                 else
                 {
                     NarrativeComponent.Count("repeat_decision:" + selected.Capability.Action);
+                    state.decisionsBy[pawn.thingIDNumber] = state.decisionsBy.GetValueOrDefault(pawn.thingIDNumber) + 1;
                 }
-                state.decisionsBy[pawn.thingIDNumber] = state.decisionsBy.GetValueOrDefault(pawn.thingIDNumber) + 1;
             }
             state.activeCache = Scan(state);
         }
@@ -673,6 +670,7 @@ internal static class CapabilityPlanner
         Dictionary<string, float> observedNow = Observe(pawn);
         Dictionary<string, float> ratesNow = state.needObservations.Where(o => o.Actor == pawn.thingIDNumber).ToDictionary(o => o.Goal, o => o.Rate);
         Job job;
+        Job then = null;
         JobTag tag = JobTag.Misc;
         Thing target = FindThing(state.map, run.Product ?? p.Target);
         if (run.Phase == "recipe")
@@ -681,17 +679,36 @@ internal static class CapabilityPlanner
                 .FirstOrDefault(q => q.Availability == "ready" && SameBinding(p, q));
             if (fresh == null || target is not IBillGiver giver) return false;
             RecipeDef recipe = DefDatabase<RecipeDef>.GetNamed(p.Recipe);
-            Bill_Production bill = (Bill_Production)recipe.MakeNewBill();
-            bill.repeatMode = BillRepeatModeDefOf.RepeatCount;
-            bill.repeatCount = 1;
-            bill.SetPawnRestriction(pawn);
-            bill.ingredientFilter.SetDisallowAll();
-            foreach (MaterialBinding binding in p.Ingredients) bill.ingredientFilter.SetAllow(DefDatabase<ThingDef>.GetNamed(binding.Def), true);
-            giver.BillStack.AddBill(bill);
+            Bill_Production bill = BillService.Counted(giver, recipe, 1, made =>
+            {
+                made.SetPawnRestriction(pawn);
+                made.ingredientFilter.SetDisallowAll();
+                foreach (MaterialBinding binding in p.Ingredients) made.ingredientFilter.SetAllow(DefDatabase<ThingDef>.GetNamed(binding.Def), true);
+            });
+            if (bill == null) return false;
             run.Bill = bill.GetUniqueLoadID();
-            var materials = p.Ingredients.Select(i => new ThingCount(FindThing(state.map, i.Thing), i.Count)).ToList();
-            job = WorkGiver_DoBill.TryStartNewDoBillJob(pawn, bill, giver, materials, out Job haulOff);
-            if (job == null || haulOff != null) { giver.BillStack.Delete(bill); run.Bill = null; return false; }
+            UnfinishedThing unfinished = bill is Bill_ProductionWithUft uftBill ? Unfinished(pawn, uftBill) : null;
+            Job haulOff;
+            if (unfinished != null)
+            {
+                job = JobMaker.MakeJob(JobDefOf.DoBill, (Thing)giver);
+                job.bill = bill;
+                job.targetQueueB = new List<LocalTargetInfo> { unfinished };
+                job.countQueue = new List<int> { 1 };
+                job.haulMode = HaulMode.ToCellNonStorage;
+                haulOff = WorkGiverUtility.HaulStuffOffBillGiverJob(pawn, giver, unfinished);
+            }
+            else
+            {
+                var materials = p.Ingredients.Select(i => new ThingCount(FindThing(state.map, i.Thing), i.Count)).ToList();
+                job = WorkGiver_DoBill.TryStartNewDoBillJob(pawn, bill, giver, materials, out haulOff, dontCreateJobIfHaulOffRequired: false);
+            }
+            if (job == null) { giver.BillStack.Delete(bill); run.Bill = null; return false; }
+            if (haulOff != null)
+            {
+                then = job;
+                job = haulOff;
+            }
         }
         else if (run.Phase == "install")
         {
@@ -705,7 +722,8 @@ internal static class CapabilityPlanner
             run.Installed = packed.InnerThing.thingIDNumber;
             IntVec3 cell = new(fresh.Cell[0], 0, fresh.Cell[1]);
             Rot4 rotation = new(fresh.Rotation.Value);
-            Blueprint_Install blueprint = GenConstruct.PlaceBlueprintForInstall(packed, cell, state.map, rotation, Faction.OfPlayer);
+            Blueprint_Install blueprint = BuildService.Install(state, packed, cell, rotation, InstallKind, pawn.thingIDNumber, now);
+            if (blueprint == null) return false;
             run.Blueprint = blueprint.thingIDNumber;
             run.Resources.Add(blueprint.thingIDNumber);
             WorkGiver_Scanner worker = DefDatabase<WorkGiverDef>.AllDefsListForReading
@@ -737,7 +755,7 @@ internal static class CapabilityPlanner
         }
         else if (p.Action == "remove_apparel")
         {
-            if (target is not Apparel removed || Usability(pawn, p) != null) return false;
+            if (target is not Apparel removed || Usability(pawn, p) != null || ClimatePreparedness.Undresses(pawn, null, removed, Find.TickManager.TicksGame)) return false;
             foreach (StatDef stat in ObjectiveModel.Stats) p.Effects[stat.defName] = -removed.GetStatValue(stat);
             if (!Worthwhile(observedNow, p, pawn, ratesNow)) return false;
             run.Product = removed.thingIDNumber;
@@ -757,7 +775,7 @@ internal static class CapabilityPlanner
             foreach (StatDef stat in ObjectiveModel.Stats) current.Effects[stat.defName] = apparel.GetStatValue(stat);
             var observed = Observe(pawn);
             if (CapabilityDiscovery.Access(pawn, apparel) != null || Usability(pawn, current) != null
-                || !Worthwhile(observed, current, pawn, ratesNow)) return false;
+                || ClimatePreparedness.Undresses(pawn, apparel.def, null, Find.TickManager.TicksGame) || !Worthwhile(observed, current, pawn, ratesNow)) return false;
             run.Product = apparel.thingIDNumber;
             job = JobMaker.MakeJob(JobDefOf.Wear, apparel);
         }
@@ -778,9 +796,18 @@ internal static class CapabilityPlanner
         run.Job = job.loadID;
         bool issued = pawn.jobs.TryTakeOrderedJob(job, tag, requestQueueing: false);
         job.playerForced = false;
+        if (issued && then != null) pawn.jobs.jobQueue.EnqueueFirst(then, tag);
         if (!issued) Cleanup(state, run);
         state.Dirty(ViewDirty.World);
         return issued;
+    }
+
+    private static UnfinishedThing Unfinished(Pawn pawn, Bill_ProductionWithUft bill)
+    {
+        return bill.recipe.unfinishedThingDef == null ? null : pawn.Map.listerThings.ThingsOfDef(bill.recipe.unfinishedThingDef).OfType<UnfinishedThing>()
+            .Where(t => t.Recipe == bill.recipe && t.Creator == pawn && !t.IsForbidden(pawn) && t.ingredients.TrueForAll(x => bill.IsFixedOrAllowedIngredient(x.def))
+                && pawn.CanReserveAndReach(t, PathEndMode.Touch, Danger.Deadly))
+            .OrderBy(t => t.Position.DistanceToSquared(pawn.Position)).FirstOrDefault();
     }
 
     private static bool Worthwhile(Dictionary<string, float> observed, CapabilityProposal proposal, Pawn pawn, Dictionary<string, float> rates)

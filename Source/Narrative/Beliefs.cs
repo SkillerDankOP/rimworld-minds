@@ -14,16 +14,85 @@ internal static class Beliefs
     internal const string EventFled = "fled";
     internal const string EventFought = "fought";
     internal const string EventNightWork = "night_work";
+    internal const string EventIdled = "idled";
+    internal const string Request = "request";
+    internal const string Authority = "authority";
+    internal const string Social = "social";
+    internal const string RescuedKind = "rescued";
+    internal const string RescueWorkKind = "rescue_work";
+    internal const string BetrayedKind = "betrayed";
 
     private static readonly Dictionary<int, (int tick, int count)> fighting = new();
     private static readonly Dictionary<int, (int night, int samples, bool told)> nightWork = new();
+    private static readonly Dictionary<int, (int tick, int count)> idling = new();
+    private static readonly Dictionary<int, int> jobSeen = new();
     private static HashSet<JobDef> fleeJobs;
     private static HashSet<JobDef> fightJobs;
+    private static HashSet<JobDef> idleJobs;
+    private static Dictionary<JobDef, string> jobEvents;
 
     internal static void Reset()
     {
         fighting.Clear();
         nightWork.Clear();
+        idling.Clear();
+        jobSeen.Clear();
+    }
+
+    internal static float Regard(PawnMind mind, int other, string context, out MindBelief strongest)
+    {
+        strongest = null;
+        if (mind == null || !NarrativeConfig.Current.Regard.TryGetValue(context, out Dictionary<string, float> weights))
+        {
+            return 0f;
+        }
+        float sum = 0f;
+        float best = 0f;
+        foreach (MindBelief belief in About(mind, other))
+        {
+            if (!weights.TryGetValue(belief.word, out float weight))
+            {
+                continue;
+            }
+            float part = belief.confidence * weight;
+            sum += part;
+            if (Mathf.Abs(part) > Mathf.Abs(best))
+            {
+                best = part;
+                strongest = belief;
+            }
+        }
+        return sum;
+    }
+
+    internal static float Regard(Pawn holder, Pawn other, string context, out MindBelief strongest)
+    {
+        strongest = null;
+        PawnMind mind = holder == null || other == null ? null : NarrativeComponent.Instance?.MindOf(holder.thingIDNumber);
+        return mind == null ? 0f : Regard(mind, other.thingIDNumber, context, out strongest);
+    }
+
+    internal static string Why(Pawn holder, MindBelief belief)
+    {
+        return belief == null ? null : "Minds_BeliefMoved".Translate(holder.LabelShort, belief.name, belief.word, belief.confidence.ToString("0.00", CultureInfo.InvariantCulture)).Resolve();
+    }
+
+    internal static float KindFactor(Pawn pawn, Pawn recipient, InteractionDef def)
+    {
+        PawnMind mind = def == null || recipient == null ? null : NarrativeComponent.Instance?.MindOf(pawn.thingIDNumber);
+        if (mind == null)
+        {
+            return 1f;
+        }
+        float factor = 1f;
+        foreach (MindBelief belief in About(mind, recipient.thingIDNumber))
+        {
+            if (NarrativeConfig.Current.KindBeliefs.TryGetValue(belief.word, out Dictionary<string, float> kinds) && kinds.TryGetValue(def.defName, out float weight))
+            {
+                factor *= 1f + belief.confidence * weight;
+            }
+        }
+        return Mathf.Clamp(factor, 0.2f, 3f);
     }
 
     internal static string Normalize(string word)
@@ -106,6 +175,11 @@ internal static class Beliefs
         {
             return;
         }
+        if (config.BetrayalWords.Contains(rule.Word) && recipient.relations != null && recipient.relations.OpinionOf(initiator) >= config.BetrayalOpinion)
+        {
+            NarrativeComponent.Remember(recipient, BetrayedKind, config.BetrayalMemory.Replace("{subject}", initiator.LabelShort), config.BetrayalImportance, initiator);
+            NarrativeComponent.Count("betrayed");
+        }
         Shift(mind, initiator, rule.Word, rule.Delta, memory, now, true);
         NarrativeComponent.Count("belief_event:" + def.defName);
     }
@@ -145,30 +219,39 @@ internal static class Beliefs
         NarrativeConfig config = NarrativeConfig.Current;
         fleeJobs ??= Jobs(config.FleeJobs);
         fightJobs ??= Jobs(config.FightJobs);
-        List<Pawn> colonists = ColonyNeeds.ColonistsOf(map);
-        foreach (Pawn pawn in colonists)
+        idleJobs ??= Jobs(config.IdleJobs);
+        jobEvents ??= config.JobEvents.Where(p => p.Value is not (RescuedKind or EventHooks.TendedKind))
+            .Select(p => (def: DefDatabase<JobDef>.GetNamedSilentFail(p.Key), p.Value)).Where(p => p.def != null).ToDictionary(p => p.def, p => p.Value);
+        List<Pawn> people = map.mapPawns.AllPawnsSpawned.Where(p => p.RaceProps.Humanlike && !p.Dead).ToList();
+        foreach (Pawn pawn in people)
         {
-            if (!pawn.Spawned || pawn.Downed)
+            if (pawn.Downed)
             {
                 continue;
             }
             int id = pawn.thingIDNumber;
             JobDef job = pawn.CurJobDef;
+            bool colonist = pawn.IsFreeColonist;
+            Watch(component, pawn, job, people, config, now, colonist);
             bool flee = job != null && fleeJobs.Contains(job);
             if ((flee || (job != null && fightJobs.Contains(job))) && Threatened(pawn, config))
             {
                 if (flee)
                 {
                     fighting.Remove(id);
-                    Witness(component, pawn, EventFled, Onlookers(pawn, colonists, config), now);
+                    Witness(component, pawn, EventFled, Onlookers(pawn, people, config), now);
                     continue;
                 }
                 int count = fighting.TryGetValue(id, out (int tick, int count) seen) && now - seen.tick <= 2 * config.ScheduleTicks ? seen.count + 1 : 1;
                 fighting[id] = (now, count);
                 if (count == config.FightSamples)
                 {
-                    Witness(component, pawn, EventFought, Onlookers(pawn, colonists, config), now);
+                    Witness(component, pawn, EventFought, Onlookers(pawn, people, config), now);
                 }
+                continue;
+            }
+            if (!colonist)
+            {
                 continue;
             }
             int hour = GenLocalDate.HourOfDay(pawn);
@@ -182,9 +265,74 @@ internal static class Beliefs
             if (!state.told && state.samples * config.ScheduleTicks >= config.NightWorkTicks)
             {
                 state.told = true;
-                Witness(component, pawn, EventNightWork, colonists.Where(o => o != pawn && o.Spawned && !o.Downed && o.Awake()), now);
+                Witness(component, pawn, EventNightWork, people.Where(o => o != pawn && o.IsFreeColonist && !o.Downed && o.Awake()), now);
             }
             nightWork[id] = state;
+        }
+    }
+
+    private static void Watch(NarrativeComponent component, Pawn pawn, JobDef job, List<Pawn> people, NarrativeConfig config, int now, bool colonist)
+    {
+        int id = pawn.thingIDNumber;
+        if (job != null && jobEvents.TryGetValue(job, out string kind) && pawn.CurJob.targetA.Thing is Pawn target && target != pawn)
+        {
+            int jobId = pawn.CurJob.loadID;
+            if (!jobSeen.TryGetValue(id, out int seen) || seen != jobId)
+            {
+                jobSeen[id] = jobId;
+                Witness(component, pawn, kind, Onlookers(pawn, people, config).Where(o => o != target), now, target);
+            }
+        }
+        if (!colonist)
+        {
+            return;
+        }
+        TimeAssignmentDef hour = pawn.timetable?.CurrentAssignment;
+        bool idle = job != null && idleJobs.Contains(job) && pawn.Awake() && pawn.MentalStateDef == null && hour != TimeAssignmentDefOf.Sleep && hour != TimeAssignmentDefOf.Joy
+            && !pawn.Drafted;
+        if (!idle)
+        {
+            idling.Remove(id);
+            return;
+        }
+        int count = idling.TryGetValue(id, out (int tick, int count) was) && now - was.tick <= 2 * config.ScheduleTicks ? was.count + 1 : 1;
+        idling[id] = (now, count);
+        if (count == config.IdleSamples)
+        {
+            Witness(component, pawn, EventIdled, Onlookers(pawn, people, config).Where(o => o.IsFreeColonist), now);
+        }
+    }
+
+    internal static void Rescued(Pawn rescuer, Pawn patient, int now)
+    {
+        NarrativeComponent component = NarrativeComponent.Instance;
+        NarrativeConfig config = NarrativeConfig.Current;
+        if (component == null || component.MindOf(patient.thingIDNumber)?.memories.Any(m =>
+            m.kind == RescuedKind && m.other == rescuer.thingIDNumber && m.tick >= now - EventHooks.RepeatTicks && m.tick <= now) == true)
+        {
+            return;
+        }
+        NarrativeComponent.Remember(patient, RescuedKind, config.RescuedMemory.Replace("{subject}", rescuer.LabelShort), config.RescuedImportance, rescuer);
+        NarrativeComponent.Remember(rescuer, RescueWorkKind, "Minds_RescueWorkMemory".Translate(patient.LabelShort).Resolve(), config.RescuedImportance, patient);
+        WitnessCare(component, rescuer, patient, RescuedKind, now);
+    }
+
+    internal static void Tended(Pawn doctor, Pawn patient, int now)
+    {
+        NarrativeComponent component = NarrativeComponent.Instance;
+        if (component != null && doctor != null && doctor != patient && doctor.Spawned && !doctor.Dead && doctor.RaceProps.Humanlike)
+        {
+            WitnessCare(component, doctor, patient, EventHooks.TendedKind, now);
+        }
+    }
+
+    private static void WitnessCare(NarrativeComponent component, Pawn actor, Pawn patient, string kind, int now)
+    {
+        NarrativeConfig config = NarrativeConfig.Current;
+        if (config.Events.ContainsKey(kind))
+        {
+            List<Pawn> people = actor.Map.mapPawns.AllPawnsSpawned.Where(p => p != patient && p.RaceProps.Humanlike && !p.Dead).ToList();
+            Witness(component, actor, kind, Onlookers(actor, people, config), now, patient);
         }
     }
 
@@ -198,9 +346,9 @@ internal static class Beliefs
         return pawn.mindState.anyCloseHostilesRecently || PawnUtility.EnemiesAreNearby(pawn, config.ThreatRegions, passDoors: true);
     }
 
-    private static IEnumerable<Pawn> Onlookers(Pawn subject, List<Pawn> colonists, NarrativeConfig config)
+    private static IEnumerable<Pawn> Onlookers(Pawn subject, List<Pawn> people, NarrativeConfig config)
     {
-        return colonists.Where(o => o != subject && o.Spawned && !o.Downed && o.Awake() && o.Position.InHorDistOf(subject.Position, config.WitnessRadius)
+        return people.Where(o => o != subject && o.Spawned && !o.Downed && o.Awake() && o.Position.InHorDistOf(subject.Position, config.WitnessRadius)
             && GenSight.LineOfSight(o.Position, subject.Position, subject.Map, skipFirstCell: true));
     }
 
@@ -210,11 +358,11 @@ internal static class Beliefs
         return held != null && held.eventTick >= 0 && now - held.eventTick < config.BeliefEventTicks;
     }
 
-    private static void Witness(NarrativeComponent component, Pawn subject, string kind, IEnumerable<Pawn> witnesses, int now)
+    private static void Witness(NarrativeComponent component, Pawn subject, string kind, IEnumerable<Pawn> witnesses, int now, Pawn target = null)
     {
         NarrativeConfig config = NarrativeConfig.Current;
         BeliefRule rule = config.Events[kind];
-        string text = rule.Memory.Replace("{subject}", subject.LabelShort);
+        string text = rule.Memory.Replace("{subject}", subject.LabelShort).Replace("{target}", target?.LabelShort ?? "");
         foreach (Pawn witness in witnesses.ToList())
         {
             PawnMind mind = component.MindOf(witness, true);

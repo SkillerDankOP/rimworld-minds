@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.AI;
+using WaylithMinds.Colony;
+using WaylithMinds.Colony.Tactics;
 
 namespace WaylithMinds.Minds;
 
@@ -24,10 +27,54 @@ public static class MindsJobDefOf
 internal static class PostureActions
 {
     private static float fallbackRadius;
+    private static float chargeReach;
+    private static float rangedTargetFactor;
+    private static SearchWeights exposure;
 
     internal static void Bind()
     {
         fallbackRadius = PostureContract.Field("FALLBACK", "radius");
+        chargeReach = PostureContract.Field("CHARGE", "reach");
+        rangedTargetFactor = PostureContract.Field("CHARGE", "ranged_target_factor");
+        exposure = new SearchWeights(PostureContract.Field("FALLBACK", "exposure_end_weight"), PostureContract.Field("FALLBACK", "exposure_route_weight"),
+            PostureContract.Field("FALLBACK", "exposure_danger_weight"), PostureContract.Field("FALLBACK", "exposure_distance_weight"), PostureContract.Field("FALLBACK", "exposure_cover_band"));
+    }
+
+    private static IntVec3 CoverCell(PostureContext ctx, IReadOnlyList<IntVec3> threats, float radius, Predicate<IntVec3> extra, string why)
+    {
+        return ctx.Hostile ? CoverSearch.Best(ctx.Pawn, threats, radius, extra, true, out _) : ExposureSearch.Best(ctx.Pawn, threats, radius, extra, true, exposure, why);
+    }
+
+    internal static bool HoldsRanged(Pawn pawn)
+    {
+        return pawn.equipment?.Primary?.def.IsRangedWeapon == true;
+    }
+
+    internal static Pawn ChargeTarget(Pawn pawn)
+    {
+        float own = MeleeCache.Value(pawn);
+        Pawn best = null;
+        float bestScore = float.MinValue;
+        int bestDistance = int.MaxValue;
+        float reachSquared = chargeReach * chargeReach;
+        IReadOnlyList<Pawn> pawns = pawn.Map.mapPawns.AllPawnsSpawned;
+        for (int k = 0; k < pawns.Count; k++)
+        {
+            Pawn other = pawns[k];
+            int distance = other.Position.DistanceToSquared(pawn.Position);
+            if (other == pawn || other.Dead || other.Downed || distance > reachSquared || !other.HostileTo(pawn))
+            {
+                continue;
+            }
+            float score = own / Mathf.Max(own + MeleeCache.Value(other), 1e-3f) * (HoldsRanged(other) ? rangedTargetFactor : 1f);
+            if ((score > bestScore || score == bestScore && distance < bestDistance) && pawn.CanReach(other, PathEndMode.Touch, Danger.Deadly))
+            {
+                best = other;
+                bestScore = score;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     internal static Job Make(PostureContext ctx, int action)
@@ -69,12 +116,54 @@ internal static class PostureActions
 
     internal static Job KeepCarrying(Pawn pawn, PawnTrack track)
     {
-        if (track.Posture != PostureContract.Rescue || pawn.carryTracker?.CarriedThing is not Pawn { Downed: true })
+        if (track.Posture != PostureContract.Rescue || pawn.carryTracker?.CarriedThing is not Pawn { Downed: true } carried)
         {
             return null;
         }
-        IntVec3 safe = ReachableNear(pawn, CombatState.For(pawn.Map).PlayerSafePoint());
-        return safe.IsValid && safe != pawn.Position ? JobMaker.MakeJob(MindsJobDefOf.Minds_Rescue, safe) : null;
+        CombatState state = CombatState.For(pawn.Map);
+        return CarryOn(pawn, carried, state.Ward(pawn).bed, state.CasualtyPoint(), false);
+    }
+
+    internal static Job Fetch(Pawn pawn, Pawn ward, Building_Bed bed, IntVec3 safePoint)
+    {
+        if (pawn.carryTracker?.CarriedThing == ward)
+        {
+            return CarryOn(pawn, ward, bed, safePoint, false);
+        }
+        if (!pawn.CanReserveAndReach(ward, PathEndMode.ClosestTouch, Danger.Deadly))
+        {
+            return null;
+        }
+        bed = Usable(pawn, bed, ward);
+        Job job = bed != null ? JobMaker.MakeJob(JobDefOf.Rescue, ward, bed) : JobMaker.MakeJob(JobDefOf.CarryDownedPawnDrafted, ward);
+        job.count = 1;
+        return job;
+    }
+
+    private static Building_Bed Usable(Pawn rescuer, Building_Bed bed, Pawn ward)
+    {
+        return bed != null && bed.Spawned && bed.Map == rescuer.Map
+            && rescuer.CanReserve(bed, bed.SleepingSlotsCount, 0)
+            && RestUtility.CanUseBedNow(bed, ward, checkSocialProperness: false) ? bed : null;
+    }
+
+    private static Job CarryOn(Pawn pawn, Pawn carried, Building_Bed bed, IntVec3 safePoint, bool hostile)
+    {
+        bed = Usable(pawn, bed, carried);
+        if (bed != null)
+        {
+            Job take = JobMaker.MakeJob(JobDefOf.Rescue, carried, bed);
+            take.count = 1;
+            return take;
+        }
+        IntVec3 safe = hostile ? safePoint : ReachableNear(pawn, safePoint);
+        if (!safe.IsValid || safe == pawn.Position)
+        {
+            return null;
+        }
+        Job carry = JobMaker.MakeJob(MindsJobDefOf.Minds_Rescue, safe);
+        carry.exitMapOnArrival = hostile;
+        return carry;
     }
 
     private static Verb AttackVerb(PostureContext ctx)
@@ -93,28 +182,62 @@ internal static class PostureActions
         return JobMaker.MakeJob(fight ? JobDefOf.Wait_Combat : JobDefOf.Wait);
     }
 
+    private static Verb VerbAgainst(Pawn pawn, Pawn target)
+    {
+        return target == null || pawn.WorkTagIsDisabled(WorkTags.Violent) ? null : pawn.TryGetAttackVerb(target, !pawn.IsColonist);
+    }
+
+    private static bool Attackable(Pawn pawn, Pawn target)
+    {
+        Verb verb = VerbAgainst(pawn, target);
+        if (verb == null)
+        {
+            return false;
+        }
+        return verb.verbProps.IsMeleeAttack ? pawn.CanReach(target, PathEndMode.Touch, Danger.Deadly)
+            : pawn.Position.InHorDistOf(target.Position, PostureObservation.WeakestRadius) && pawn.CanReach(target, PathEndMode.Touch, Danger.Deadly);
+    }
+
+    private static Pawn RangedFocus(PostureContext ctx, bool fromHere)
+    {
+        Pawn pawn = ctx.Pawn;
+        return CombatState.For(pawn.Map).SharedFocus(pawn, target => VerbAgainst(pawn, target) is { } verb && !verb.verbProps.IsMeleeAttack
+            && (fromHere ? verb.CanHitTarget(target) : Attackable(pawn, target)), null);
+    }
+
     private static Job Hold(PostureContext ctx)
     {
-        return Stand(ctx, AttackVerb(ctx) != null);
+        Pawn focus = ctx.Hostile ? null : ctx.ShootTarget ?? RangedFocus(ctx, true);
+        if (focus == null)
+        {
+            return Stand(ctx, AttackVerb(ctx) != null);
+        }
+        ctx.Pawn.pather?.StopDead();
+        Job attack = JobMaker.MakeJob(JobDefOf.AttackStatic, focus);
+        attack.endIfCantShootTargetFromCurPos = true;
+        return attack;
     }
 
     private static Job Advance(PostureContext ctx)
     {
         Pawn pawn = ctx.Pawn;
-        Verb verb = AttackVerb(ctx);
+        Pawn focus = ctx.Hostile ? null : ctx.ShootTarget ?? RangedFocus(ctx, false);
+        Pawn target = focus ?? ctx.NearestEnemy;
+        Verb verb = focus != null ? VerbAgainst(pawn, focus) : AttackVerb(ctx);
         if (verb == null)
         {
             return Stand(ctx, false);
         }
+        float distance = focus != null ? pawn.Position.DistanceTo(focus.Position) : ctx.NearestEnemyDist;
         float range = verb.EffectiveRange;
-        if (!verb.verbProps.IsMeleeAttack && ctx.NearestEnemyDist - 1f > ShootTuning.MeleeRange)
+        if (!verb.verbProps.IsMeleeAttack && distance - 1f > ShootTuning.MeleeRange)
         {
-            range = Mathf.Min(range, ctx.NearestEnemyDist - 1f);
+            range = Mathf.Min(range, distance - 1f);
         }
         var request = new CastPositionRequest
         {
             caster = pawn,
-            target = ctx.NearestEnemy,
+            target = target,
             verb = verb,
             maxRangeFromTarget = range,
             wantCoverFromTarget = true,
@@ -132,19 +255,30 @@ internal static class PostureActions
         {
             return Stand(ctx, false);
         }
-        return JobMaker.MakeJob(JobDefOf.AttackMelee, ctx.NearestEnemy);
+        return JobMaker.MakeJob(JobDefOf.AttackMelee, ctx.ChargeTarget ?? ctx.NearestEnemy);
     }
 
     private static Job Fallback(PostureContext ctx)
     {
         Pawn pawn = ctx.Pawn;
+        if (ctx.MoveCell.IsValid)
+        {
+            return JobMaker.MakeJob(MindsJobDefOf.Minds_Fallback, ctx.MoveCell);
+        }
         if (ctx.NearestEnemy == null)
         {
             return Stand(ctx, false);
         }
         IntVec3 threat = ctx.NearestEnemy.Position;
         int current = pawn.Position.DistanceToSquared(threat);
-        IntVec3 cell = CoverSearch.Best(pawn, threat, fallbackRadius, c => c.DistanceToSquared(threat) > current, true, out _);
+        IntVec3 line = ctx.Hostile ? IntVec3.Invalid : ThreatResponse.PostOf(pawn)?.FallbackCell ?? IntVec3.Invalid;
+        if (line.IsValid && line != pawn.Position && line.DistanceToSquared(threat) > current && pawn.CanReach(line, PathEndMode.OnCell, Danger.Deadly)
+            && pawn.Map.pawnDestinationReservationManager.CanReserve(line, pawn))
+        {
+            PostureSeam.GymNote($"fallback line: {pawn} falls back from {pawn.Position} to the line at {line}");
+            return JobMaker.MakeJob(MindsJobDefOf.Minds_Fallback, line);
+        }
+        IntVec3 cell = CoverCell(ctx, CoverThreats(ctx, threat), fallbackRadius, c => c.DistanceToSquared(threat) > current, "falls back");
         if (cell.IsValid && cell != pawn.Position)
         {
             return JobMaker.MakeJob(MindsJobDefOf.Minds_Fallback, cell);
@@ -152,9 +286,83 @@ internal static class PostureActions
         return Stand(ctx, AttackVerb(ctx) != null);
     }
 
+    private static IReadOnlyList<IntVec3> CoverThreats(PostureContext ctx, IntVec3 nearest)
+    {
+        return ctx.Hostile ? new[] { nearest } : CombatState.For(ctx.Pawn.Map).Shooters(ctx.Pawn, nearest);
+    }
+
+    internal static bool NeedsCare(Pawn pawn)
+    {
+        if (pawn.Faction != Faction.OfPlayer || !pawn.RaceProps.Humanlike || pawn.carryTracker?.CarriedThing is Pawn)
+        {
+            return false;
+        }
+        Pawn_HealthTracker health = pawn.health;
+        return HealthUtility.TicksUntilDeathDueToBloodLoss(pawn) <= PostureContract.SelfCareBleedTicks
+            || !pawn.kindDef.ignoresPainShock && health.hediffSet.PainTotal >= PostureContract.SelfCarePainShock * pawn.GetStatValue(StatDefOf.PainShockThreshold)
+            || health.capacities.GetLevel(PawnCapacityDefOf.Consciousness) <= PostureContract.SelfCareConsciousness;
+    }
+
+    private static bool Wounded(Pawn pawn)
+    {
+        return NeedsCare(pawn) || pawn.Faction == Faction.OfPlayer && pawn.health.hediffSet.BleedRateTotal > 0f;
+    }
+
+    internal static Job Care(PostureContext ctx, out string where)
+    {
+        Pawn pawn = ctx.Pawn;
+        float clear = PostureContract.TriageClearCells;
+        Building_Bed bed = RestUtility.FindPatientBedFor(pawn);
+        if (bed != null && CombatState.ThreatNear(pawn, bed.Position, clear))
+        {
+            bed = null;
+        }
+        Pawn doctor = bed?.Medical == true ? null : NearestDoctor(pawn, clear);
+        IntVec3 cell = doctor != null ? ReachableNear(pawn, doctor.Position) : IntVec3.Invalid;
+        if (bed != null && !cell.IsValid)
+        {
+            where = bed.def.defName;
+            Job lay = JobMaker.MakeJob(JobDefOf.LayDown, bed);
+            lay.checkOverrideOnExpire = true;
+            return lay;
+        }
+        where = cell.IsValid ? "doctor " + doctor : "the safe point";
+        cell = cell.IsValid ? cell : ReachableNear(pawn, ctx.SafePoint);
+        if (!cell.IsValid || cell == pawn.Position)
+        {
+            return null;
+        }
+        Job job = JobMaker.MakeJob(MindsJobDefOf.Minds_Flee, cell);
+        job.locomotionUrgency = LocomotionUrgency.Sprint;
+        return job;
+    }
+
+    private static Pawn NearestDoctor(Pawn pawn, float clear)
+    {
+        Pawn nearest = null;
+        foreach (Pawn other in pawn.Map.mapPawns.SpawnedPawnsInFaction(pawn.Faction))
+        {
+            if (other == pawn || !other.RaceProps.Humanlike || other.Downed || other.InMentalState || other.workSettings?.WorkIsActive(WorkTypeDefOf.Doctor) != true
+                || !other.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation) || NeedsCare(other))
+            {
+                continue;
+            }
+            if ((nearest == null || other.Position.DistanceToSquared(pawn.Position) < nearest.Position.DistanceToSquared(pawn.Position))
+                && !CombatState.ThreatNear(pawn, other.Position, clear))
+            {
+                nearest = other;
+            }
+        }
+        return nearest;
+    }
+
     private static Job Flee(PostureContext ctx)
     {
         Pawn pawn = ctx.Pawn;
+        if (!ctx.Hostile && Wounded(pawn) && Chase(ctx, out _) == null)
+        {
+            return Care(ctx, out _) ?? Stand(ctx, false);
+        }
         IntVec3 dest = ctx.Hostile ? ctx.SafePoint : FleeCell(ctx);
         if (!dest.IsValid || dest == pawn.Position)
         {
@@ -175,12 +383,16 @@ internal static class PostureActions
             tend.endAfterTendedOnce = true;
             return tend;
         }
+        if (!ctx.Hostile && Wounded(pawn) && Chase(ctx, out _) == null && Care(ctx, out _) is { } care)
+        {
+            return care;
+        }
         if (ctx.NearestEnemy != null)
         {
             Pawn animal = PostureSeam.Hunter(pawn, ctx.NearestEnemy) ?? ctx.NearestEnemy;
             Pawn prey = PostureSeam.Threatens(pawn, animal) ? PreyOf(animal) : null;
             Predicate<IntVec3> allowed = prey == null || prey == pawn ? null : OffPath(pawn.Position, animal, prey);
-            IntVec3 cell = CoverSearch.Best(pawn, ctx.NearestEnemy.Position, PostureObservation.CoverRadius, allowed, true, out _);
+            IntVec3 cell = CoverCell(ctx, CoverThreats(ctx, ctx.NearestEnemy.Position), PostureObservation.CoverRadius, allowed, "takes cover");
             if (cell.IsValid && cell != pawn.Position)
             {
                 return JobMaker.MakeJob(MindsJobDefOf.Minds_Hide, cell);
@@ -192,17 +404,13 @@ internal static class PostureActions
     private static Job Rescue(PostureContext ctx)
     {
         Pawn pawn = ctx.Pawn;
-        IntVec3 safe = ctx.Hostile ? ctx.SafePoint : ReachableNear(pawn, ctx.SafePoint);
-        if (pawn.carryTracker?.CarriedThing is Pawn { Downed: true })
+        IntVec3 point = ctx.Hostile ? ctx.SafePoint : CombatState.For(pawn.Map).CasualtyPoint();
+        if (pawn.carryTracker?.CarriedThing is Pawn { Downed: true } carried)
         {
-            if (!safe.IsValid || safe == pawn.Position)
-            {
-                return Stand(ctx, false);
-            }
-            Job carry = JobMaker.MakeJob(MindsJobDefOf.Minds_Rescue, safe);
-            carry.exitMapOnArrival = ctx.Hostile;
-            return carry;
+            Building_Bed carryBed = ctx.Hostile ? null : CombatState.For(pawn.Map).Ward(pawn).bed;
+            return CarryOn(pawn, carried, carryBed, point, ctx.Hostile) ?? Stand(ctx, false);
         }
+        IntVec3 safe = ctx.Hostile ? point : ReachableNear(pawn, point);
         Pawn ally = ctx.DownedAlly;
         if (ally == null || !safe.IsValid || !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
             || !pawn.CanReserveAndReach(ally, PathEndMode.ClosestTouch, Danger.Deadly))
@@ -216,7 +424,8 @@ internal static class PostureActions
         }
         else
         {
-            Building_Bed bed = RestUtility.FindBedFor(ally, pawn, checkSocialProperness: false);
+            Building_Bed bed = ctx.Triaged ? ctx.WardBed : RestUtility.FindBedFor(ally, pawn, checkSocialProperness: false);
+            bed = Usable(pawn, bed, ally);
             job = bed != null ? JobMaker.MakeJob(JobDefOf.Rescue, ally, bed) : JobMaker.MakeJob(JobDefOf.CarryDownedPawnDrafted, ally);
         }
         job.count = 1;
@@ -226,12 +435,12 @@ internal static class PostureActions
     private static Job Focus(PostureContext ctx)
     {
         Pawn pawn = ctx.Pawn;
-        Pawn target = ctx.WeakestEnemy;
+        Pawn target = ctx.Hostile ? ctx.WeakestEnemy : CombatState.For(pawn.Map).SharedFocus(pawn, other => Attackable(pawn, other), ctx.WeakestEnemy);
         if (target == null)
         {
             return Advance(ctx);
         }
-        Verb verb = pawn.WorkTagIsDisabled(WorkTags.Violent) ? null : pawn.TryGetAttackVerb(target, !pawn.IsColonist);
+        Verb verb = VerbAgainst(pawn, target);
         if (verb == null)
         {
             return Stand(ctx, false);
@@ -316,12 +525,18 @@ internal static class PostureActions
         return best;
     }
 
+    private static Pawn Chase(PostureContext ctx, out Pawn animal)
+    {
+        Pawn pawn = ctx.Pawn;
+        animal = PostureSeam.Hunter(pawn, ctx.NearestEnemy)
+            ?? (PostureSeam.Threatens(pawn, ctx.NearestEnemy) ? ctx.NearestEnemy : null);
+        return animal == null ? null : PreyOf(animal);
+    }
+
     private static IntVec3 FleeCell(PostureContext ctx)
     {
         Pawn pawn = ctx.Pawn;
-        Pawn animal = PostureSeam.Hunter(pawn, ctx.NearestEnemy)
-            ?? (PostureSeam.Threatens(pawn, ctx.NearestEnemy) ? ctx.NearestEnemy : null);
-        Pawn prey = animal == null ? null : PreyOf(animal);
+        Pawn prey = Chase(ctx, out Pawn animal);
         IntVec3 safe = ReachableNear(pawn, ctx.SafePoint);
         if (prey == null)
         {
@@ -403,7 +618,7 @@ internal static class PostureActions
         return ex * ex + ez * ez;
     }
 
-    private static IntVec3 ReachableNear(Pawn pawn, IntVec3 root)
+    internal static IntVec3 ReachableNear(Pawn pawn, IntVec3 root)
     {
         Map map = pawn.Map;
         foreach (IntVec3 offset in GenRadial.RadialPattern)

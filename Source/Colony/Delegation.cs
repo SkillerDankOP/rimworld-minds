@@ -15,11 +15,18 @@ internal sealed class AskOutcome
     internal float Mood;
     internal float Traits;
     internal string TraitNames;
+    internal float Values;
+    internal string ValueWhy;
+    internal float Belief;
+    internal string BeliefWhy;
+
+    internal string MindWhy => ValueWhy == null ? BeliefWhy : BeliefWhy == null ? ValueWhy : ValueWhy + "; " + BeliefWhy;
 }
 
 internal static class Delegation
 {
     internal const string MemoryKind = "request";
+    internal const string AnswerKind = "answer";
     private static List<(TraitDef trait, int degree, float delta)> traits;
 
     internal static int Hours(float hours)
@@ -48,7 +55,7 @@ internal static class Delegation
         }
     }
 
-    internal static AskOutcome Weigh(Pawn asked, Pawn asker)
+    internal static AskOutcome Weigh(Pawn asked, Pawn asker, string kind = null)
     {
         DeliberationWeights weights = PlannerWeights.Deliberation;
         var outcome = new AskOutcome
@@ -69,7 +76,10 @@ internal static class Delegation
             }
         }
         outcome.TraitNames = names.Count == 0 ? "-" : string.Join(", ", names);
-        outcome.Score = Concerns.Acceptance(outcome.Opinion, outcome.Mood, outcome.Traits, weights);
+        outcome.Values = Narrative.Values.Acceptance(asked, kind, out outcome.ValueWhy);
+        outcome.Belief = Beliefs.Regard(asked, asker, Beliefs.Request, out MindBelief held);
+        outcome.BeliefWhy = Beliefs.Why(asked, held);
+        outcome.Score = Concerns.Acceptance(outcome.Opinion, outcome.Mood, outcome.Traits, weights) + outcome.Values + outcome.Belief;
         outcome.Accepted = outcome.Score >= weights.AcceptThreshold;
         return outcome;
     }
@@ -83,7 +93,7 @@ internal static class Delegation
         }
         if (FailedBefore(askerMind, kind, asked.thingIDNumber, now))
         {
-            asked = Alternative(asked, kind, view, askerMind, now) ?? asked;
+            asked = Alternative(asker, asked, kind, view, askerMind, now) ?? asked;
         }
         if (AskedRecently(askerMind, kind, asked.thingIDNumber, now))
         {
@@ -95,12 +105,17 @@ internal static class Delegation
             return false;
         }
         DeliberationWeights weights = PlannerWeights.Deliberation;
-        AskOutcome outcome = Weigh(asked, asker);
+        AskOutcome outcome = Weigh(asked, asker, kind);
         askerMind.AddAsk(new MindAsk { kind = kind, to = asked.thingIDNumber, tick = now, accepted = outcome.Accepted }, weights.AsksKept);
         ColonyMindComponent state = view.State;
         state.asked++;
         string what = What(kind, target);
         string why = "Minds_RequestWhy".Translate(Signed(outcome.Opinion), Number(outcome.Mood), outcome.TraitNames, Number(outcome.Score)).Resolve().StripTags();
+        if (outcome.MindWhy != null)
+        {
+            why = "Minds_RequestWhyMind".Translate(why, outcome.MindWhy).Resolve().StripTags();
+        }
+        DecisionRecord.Write(asked, AnswerKind, (outcome.Accepted ? "Minds_DoAgree" : "Minds_DoRefuse").Translate(asker.LabelShort, what).Resolve(), why);
         if (!outcome.Accepted)
         {
             state.refused++;
@@ -135,12 +150,12 @@ internal static class Delegation
         return true;
     }
 
-    private static Pawn Alternative(Pawn asked, string kind, ColonyView view, PawnMind askerMind, int now)
+    private static Pawn Alternative(Pawn asker, Pawn asked, string kind, ColonyView view, PawnMind askerMind, int now)
     {
         WorkTypeDef work = ConcernEvaluator.WorkDef(kind);
         foreach (Pawn candidate in view.Needs.Colonists)
         {
-            if (candidate == asked || !Authority.Able(candidate) || FailedBefore(askerMind, kind, candidate.thingIDNumber, now))
+            if (candidate == asked || candidate == asker || !Authority.Able(candidate) || FailedBefore(askerMind, kind, candidate.thingIDNumber, now))
             {
                 continue;
             }
@@ -164,7 +179,7 @@ internal static class Delegation
         for (int i = mind.tasks.Count - 1; i >= 0; i--)
         {
             MindTask task = mind.tasks[i];
-            if (task.Open(now))
+            if (task.Open(now) && (task.kind != Concerns.Rest || task.restore < 0 || HealthAIUtility.ShouldSeekMedicalRest(pawn)))
             {
                 continue;
             }

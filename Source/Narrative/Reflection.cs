@@ -351,7 +351,33 @@ internal static class ReflectionPrompt
             throw new InvalidDataException($"{path} is not a {Format} file");
         }
         situations = known.ToDictionary(pair => pair.Key, pair => (string)pair.Value);
+        quoteChars = (int?)root["quote_chars"] ?? throw new InvalidDataException($"{path} needs quote_chars");
+        nameChars = (int?)root["name_chars"] ?? throw new InvalidDataException($"{path} needs name_chars");
         return string.Join("\n", lines.Select(line => (string)line));
+    }
+
+    private static int quoteChars;
+    private static int nameChars;
+    private static readonly System.Text.RegularExpressions.Regex Marker = new(@"^(\s*([-*#>+•]+|\d+[.)])\s*)+", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static string Clean(string text, int max)
+    {
+        char[] chars = (text ?? "").Select(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ? ' ' : ch).ToArray();
+        string flat = string.Join(" ", new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        flat = Marker.Replace(flat, "");
+        return flat.Length > max ? flat.Substring(0, max).TrimEnd() + "..." : flat;
+    }
+
+    internal static string Quote(string text)
+    {
+        _ = Template;
+        return "\"" + Clean(text, quoteChars).Replace('"', '\'') + "\"";
+    }
+
+    internal static string Name(string text)
+    {
+        _ = Template;
+        return Clean(text, nameChars).Replace('"', '\'');
     }
 
     internal static string Build(Pawn pawn, PawnMind mind, int now)
@@ -376,7 +402,7 @@ internal static class ReflectionPrompt
         {
             ("situation", situations.TryGetValue(status, out string situation) ? situation : situations[NarrativeComponent.StatusVisitor]),
             ("whims", Whims.PromptText()),
-            ("name", pawn.LabelShort),
+            ("name", Name(pawn.LabelShort)),
             ("identity", Identity(pawn, mind)),
             ("relations", Relations(pawn, mind)),
             ("temperament", TemperamentText(pawn)),
@@ -391,7 +417,43 @@ internal static class ReflectionPrompt
             ("axis_delta", ReflectionParser.MaxAxisDelta.ToString(CultureInfo.InvariantCulture)),
             ("belief_delta", ReflectionParser.MaxBeliefDelta.ToString(CultureInfo.InvariantCulture)),
             ("recent", RecentOpenings(pawn, now)),
+            ("values", ValuesText(pawn, mind)),
+            ("ambitions", Ambitions.Summary(mind) ?? "none yet"),
+            ("goals", GoalsText(mind, now)),
+            ("last_whim", LastWhimText(pawn, mind)),
+            ("candidates", CandidatesText(mind)),
         };
+    }
+
+    private static string ValuesText(Pawn pawn, PawnMind mind)
+    {
+        float[] values = Values.Of(pawn, mind);
+        string[] axes = ValuesConfig.Current?.Axes;
+        return values == null || axes == null ? "unknown" : string.Join(", ", axes.Select((axis, a) => $"{Values.Label(axis)} {Values.Signed(values[a])}"));
+    }
+
+    private static string LastWhimText(Pawn pawn, PawnMind mind)
+    {
+        WhimScheduler state = mind.whims;
+        if (state.lastKind == null)
+        {
+            return "none yet";
+        }
+        Pawn target = state.lastTarget < 0 ? null : pawn.MapHeld?.mapPawns.AllPawnsSpawned.FirstOrDefault(p => p.thingIDNumber == state.lastTarget);
+        string days = (Find.TickManager.TicksGame - state.lastTick).ToStringTicksToPeriod(allowSeconds: false, shortForm: true);
+        return $"{state.lastKind}{(target == null ? "" : " with " + Name(target.LabelShort))}, {days} ago";
+    }
+
+    private static string GoalsText(PawnMind mind, int now)
+    {
+        List<string> goals = mind.goals.Where(g => g.Active(now)).Select(g => $"{g.kind} {Quote(g.TargetLabel)}").ToList();
+        return goals.Count == 0 ? "none yet" : string.Join("; ", goals);
+    }
+
+    private static string CandidatesText(PawnMind mind)
+    {
+        List<string> lines = mind.proposals.Select(p => $"- {p.what} {p.kind}{(p.target.NullOrEmpty() ? "" : " " + Quote(p.target))}, because {Quote(p.reason)}").ToList();
+        return lines.Count == 0 ? "- nothing: give no goals and a null whim" : string.Join("\n", lines);
     }
 
     internal const int RecentLines = 4;
@@ -433,7 +495,7 @@ internal static class ReflectionPrompt
     private static string Identity(Pawn pawn, PawnMind mind)
     {
         var text = new StringBuilder();
-        text.AppendLine($"Name: {pawn.LabelShort} ({pawn.Name?.ToStringFull ?? pawn.LabelShort})");
+        text.AppendLine($"Name: {Name(pawn.LabelShort)} ({Name(pawn.Name?.ToStringFull ?? pawn.LabelShort)})");
         text.AppendLine($"Gender: {pawn.gender.GetLabel()}, age {pawn.ageTracker.AgeBiologicalYears}");
         text.AppendLine($"Faction: {(pawn.Faction == null ? "none" : pawn.Faction.IsPlayer ? "the colony" : pawn.Faction.Name)}");
         if (pawn.story != null)
@@ -463,7 +525,7 @@ internal static class ReflectionPrompt
         }
         if (!(mind?.biography).NullOrEmpty())
         {
-            text.AppendLine($"Biography: {mind.biography}");
+            text.AppendLine($"Biography: \"{Clean(mind.biography, NarrativeConfig.Current.BiographyChars).Replace('"', '\'')}\"");
         }
         string manner = SocialStyle.Register(pawn);
         if (manner != null)
@@ -567,7 +629,7 @@ internal static class ReflectionPrompt
         IEnumerable<Pawn> colonists = home == null ? Enumerable.Empty<Pawn>() : ColonyNeeds.ColonistsOf(home);
         foreach (Pawn other in colonists.Where(p => seen.Add(p)))
         {
-            lines.Add($"- {other.LabelShort}: colonist, your {Standing(pawn, other)}{OpinionText(pawn, other)}{BeliefText(mind, other.thingIDNumber)}");
+            lines.Add($"- {Name(other.LabelShort)}: colonist, your {Standing(pawn, other)}{OpinionText(pawn, other)}{BeliefText(mind, other.thingIDNumber)}");
         }
         foreach (DirectPawnRelation relation in pawn.relations?.DirectRelations ?? new List<DirectPawnRelation>())
         {
@@ -576,7 +638,7 @@ internal static class ReflectionPrompt
             {
                 string state = other.Dead ? "dead" : other.Faction == pawn.Faction ? "same faction" : other.Faction?.Name ?? "no faction";
                 string opinion = other.RaceProps.Humanlike && !other.Dead ? OpinionText(pawn, other) : "";
-                lines.Add($"- {other.LabelShort}: {state}, your {Standing(pawn, other)}{opinion}{BeliefText(mind, other.thingIDNumber)}");
+                lines.Add($"- {Name(other.LabelShort)}: {Name(state)}, your {Standing(pawn, other)}{opinion}{BeliefText(mind, other.thingIDNumber)}");
             }
         }
         return lines.Count == 0 ? "- nobody yet" : string.Join("\n", lines);
@@ -685,6 +747,6 @@ internal static class ReflectionPrompt
         {
             return "- nothing notable";
         }
-        return string.Join("\n", fresh.Select(m => $"- {(now - m.tick).ToStringTicksToPeriod(allowSeconds: false, shortForm: true)} ago, {m.kind}, importance {m.importance}: {m.text}"));
+        return string.Join("\n", fresh.Select(m => $"- {(now - m.tick).ToStringTicksToPeriod(allowSeconds: false, shortForm: true)} ago, {m.kind}, importance {m.importance}: {Quote(m.text)}"));
     }
 }

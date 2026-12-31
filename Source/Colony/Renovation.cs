@@ -300,13 +300,15 @@ public static class Renovation
 
     private static readonly string[] StuffOrder = { "Stony", "Woody", "Metallic" };
 
-    public static List<RenovationProposal> Audit(Map map)
+    public static List<RenovationProposal> Audit(Map map) => Audit(map, null);
+
+    internal static List<RenovationProposal> Audit(Map map, ColonyNeeds needs)
     {
         RoomSpecs.Resolve();
         OpenEnlargements(map);
         var proposals = new List<RenovationProposal>();
         proposals.AddRange(StorageProposals(map));
-        proposals.AddRange(RoomProposals(map));
+        proposals.AddRange(RoomProposals(map, needs));
         return Rank(proposals);
     }
 
@@ -314,6 +316,11 @@ public static class Renovation
     {
         if (map == null || proposal == null)
         {
+            return false;
+        }
+        if (ColdShelter.AtRisk(map) && proposal.Kind is SplitBarracks or DecorateRoom or EnlargeRoom or IdeoBuilding or MoreRoom or RoomFlooring.Kind)
+        {
+            state?.Skip("renovation", "shelter_first", now);
             return false;
         }
         ThingDef fallback = WallStuff(map);
@@ -328,6 +335,8 @@ public static class Renovation
                 return Split(map, proposal, stuff, state, now, pawnId);
             case DecorateRoom:
                 return Decorate(map, proposal, cells, state, now, pawnId);
+            case RoomFlooring.Kind:
+                return RoomFlooring.Apply(map, proposal, cells, state);
             case EnlargeRoom:
                 return Grow(map, proposal, stuff, state, now, pawnId);
             case IdeoBuilding:
@@ -386,7 +395,7 @@ public static class Renovation
             }
             if (GenAdj.OccupiedRect(cell, def.defaultPlacingRot, def.size).All(c => c.InBounds(map) && c.Standable(map) && c.GetEdifice(map) == null))
             {
-                return BuildPlanner.TryPlace(map, def, cell, def.defaultPlacingRot, stuff, IdeoBuilding, state, now, pawnId);
+                return BuildService.Place(state, def, stuff, cell, def.defaultPlacingRot, IdeoBuilding, pawnId, now) != null;
             }
         }
         return false;
@@ -406,7 +415,7 @@ public static class Renovation
         }
         foreach (IntVec3 cell in walls)
         {
-            if (cell.GetEdifice(map) == null && BuildPlanner.TryPlace(map, ThingDefOf.Wall, cell, Rot4.North, stuff, proposal.Kind, state, now, pawnId))
+            if (cell.GetEdifice(map) == null && BuildService.Place(state, ThingDefOf.Wall, stuff, cell, Rot4.North, proposal.Kind, pawnId, now) != null)
             {
                 placed++;
             }
@@ -423,10 +432,10 @@ public static class Renovation
     private static bool Wallable(Map map, IntVec3 cell, ThingDef stuff)
     {
         return cell.InBounds(map) && cell.GetEdifice(map) == null && !map.thingGrid.ThingsAt(cell).Any(thing => thing is Blueprint || thing is Frame)
-            && GenConstruct.CanPlaceBlueprintAt(ThingDefOf.Wall, cell, Rot4.North, map, stuffDef: stuff).Accepted;
+            && BuildService.Placeable(map, ThingDefOf.Wall, cell, Rot4.North, stuff);
     }
 
-    private static bool Home(Map map, List<IntVec3> cells)
+    internal static bool Home(Map map, List<IntVec3> cells)
     {
         Area_Home home = map.areaManager?.Home;
         if (home == null)
@@ -458,7 +467,7 @@ public static class Renovation
         foreach (IntVec3 cell in unsupported)
         {
             if (pillars.Any(pillar => pillar.InHorDistOf(cell, reach)) || !Wallable(map, cell, stuff)
-                || GenAdj.CellsAdjacent8Way(new TargetInfo(cell, map)).Any(near => near.InBounds(map) && (BuildPlanner.Blocked(map, near) || pillars.Contains(near))))
+                || GenAdj.CellsAdjacent8Way(new TargetInfo(cell, map)).Any(near => near.InBounds(map) && (BuildService.Blocked(map, near) || pillars.Contains(near))))
             {
                 continue;
             }
@@ -475,7 +484,7 @@ public static class Renovation
             List<IntVec3> cells = Enumerable.Range(rect.minZ, rect.Height).Select(z => new IntVec3(column, 0, z)).ToList();
             if (new[] { new IntVec3(column, 0, rect.minZ - 1), new IntVec3(column, 0, rect.maxZ + 1) }.Any(end => end.InBounds(map) && end.GetDoor(map) != null)
                 || !cells.All(cell => cell.InBounds(map) && room.ContainsCell(cell) && cell.GetEdifice(map) == null && !BuildPlanner.HasConstruction(map, cell)
-                    && GenConstruct.CanPlaceBlueprintAt(ThingDefOf.Wall, cell, Rot4.North, map, stuffDef: stuff).Accepted))
+                    && BuildService.Placeable(map, ThingDefOf.Wall, cell, Rot4.North, stuff)))
             {
                 continue;
             }
@@ -500,14 +509,14 @@ public static class Renovation
         int middle = room.ExtentsClose.CenterCell.z;
         IntVec3 door = divider.Where(cell => cell.GetFirstItem(map) == null && (cell + IntVec3.East).Standable(map) && (cell + IntVec3.West).Standable(map))
             .OrderBy(cell => Math.Abs(cell.z - middle)).FirstOrDefault(IntVec3.Invalid);
-        if (!door.IsValid || !BuildPlanner.TryPlace(map, ThingDefOf.Door, door, Rot4.North, stuff, SplitBarracks, state, now, pawnId))
+        if (!door.IsValid || BuildService.Place(state, ThingDefOf.Door, stuff, door, Rot4.North, SplitBarracks, pawnId, now) == null)
         {
             return false;
         }
         int placed = 1;
         foreach (IntVec3 cell in divider)
         {
-            if (cell != door && BuildPlanner.TryPlace(map, ThingDefOf.Wall, cell, Rot4.North, stuff, SplitBarracks, state, now, pawnId))
+            if (cell != door && BuildService.Place(state, ThingDefOf.Wall, stuff, cell, Rot4.North, SplitBarracks, pawnId, now) != null)
             {
                 placed++;
             }
@@ -550,11 +559,11 @@ public static class Renovation
             ring.Add(At(along, width));
         }
         bool Standing(IntVec3 cell) => cell.InBounds(map) && cell.GetEdifice(map)?.def.passability == Traversability.Impassable;
-        if (ring.Any(cell => !Standing(cell) && !Wallable(map, cell, stuff)) || !BuildPlanner.TryPlace(map, ThingDefOf.Door, door, Rot4.North, stuff, EnlargeRoom, state, now, pawnId))
+        if (ring.Any(cell => !Standing(cell) && !Wallable(map, cell, stuff)) || BuildService.Place(state, ThingDefOf.Door, stuff, door, Rot4.North, EnlargeRoom, pawnId, now) == null)
         {
             return false;
         }
-        int placed = 1 + ring.Where(cell => !Standing(cell)).Count(cell => BuildPlanner.TryPlace(map, ThingDefOf.Wall, cell, Rot4.North, stuff, EnlargeRoom, state, now, pawnId));
+        int placed = 1 + ring.Where(cell => !Standing(cell)).Count(cell => BuildService.Place(state, ThingDefOf.Wall, stuff, cell, Rot4.North, EnlargeRoom, pawnId, now) != null);
         Pending(map).Add(new Enlargement(door, ring, Enumerable.Range(0, width).Select(across => At(0, across)).ToList(), room.ExtentsClose));
         return placed > 0;
     }
@@ -576,6 +585,8 @@ public static class Renovation
     }
 
     private static readonly Dictionary<Map, List<Enlargement>> enlargements = new();
+
+    static Renovation() => GameReset.Register(enlargements.Clear);
 
     private static List<Enlargement> Pending(Map map)
     {
@@ -663,9 +674,10 @@ public static class Renovation
         {
             return false;
         }
+        HashSet<IntVec3> interaction = SiteSearch.InteractionCells(map, refresh: true);
         foreach (IntVec3 cell in cells)
         {
-            if (DecorCell(map, cell) && BuildPlanner.TryPlace(map, piece, cell, piece.defaultPlacingRot, stuff, DecorateRoom, state, now, pawnId))
+            if (DecorCell(map, cell, interaction) && BuildService.Place(state, piece, stuff, cell, piece.defaultPlacingRot, DecorateRoom, pawnId, now) != null)
             {
                 return true;
             }
@@ -673,10 +685,12 @@ public static class Renovation
         return false;
     }
 
-    private static bool DecorCell(Map map, IntVec3 cell)
+    private static bool DecorCell(Map map, IntVec3 cell, HashSet<IntVec3> interaction)
     {
         return cell.InBounds(map) && cell.GetEdifice(map) == null && cell.Standable(map) && cell.GetFirstItem(map) == null
-            && !map.thingGrid.ThingsAt(cell).Any(thing => thing is Blueprint || thing is Frame);
+            && !interaction.Contains(cell) && !map.thingGrid.ThingsAt(cell).Any(thing => thing is Blueprint || thing is Frame)
+            && !GenAdj.CardinalDirections.Select(step => cell + step).Any(next => next.InBounds(map)
+                && next.GetThingList(map).Any(thing => (thing.def.entityDefToBuild as ThingDef ?? thing.def).IsDoor));
     }
 
     private static (ThingDef piece, ThingDef stuff) Decor(Map map)
@@ -777,9 +791,8 @@ public static class Renovation
                 continue;
             }
             List<IntVec3> roofable = unroofedCells.Where(cell => Roofable(map, cell)).ToList();
-            List<IntVec3> unsupported = unroofedCells.Where(cell => !RoofCollapseUtility.WithinRangeOfRoofHolder(cell, map) && !map.areaManager.NoRoof[cell]).ToList();
-            List<IntVec3> walls = roofable.Count == 0 ? Pillars(map, unsupported, stuff) : new List<IntVec3>();
-            if (roofable.Count == 0 && walls.Count == 0)
+            var walls = new List<IntVec3>();
+            if (roofable.Count == 0)
             {
                 continue;
             }
@@ -804,11 +817,12 @@ public static class Renovation
         }
     }
 
-    private static IEnumerable<RenovationProposal> RoomProposals(Map map)
+    private static IEnumerable<RenovationProposal> RoomProposals(Map map, ColonyNeeds needs)
     {
         WorkSpec work = RoomSpecs.Work;
         ThingDef stuff = WallStuff(map);
         (ThingDef piece, ThingDef pieceStuff) = Decor(map);
+        HashSet<IntVec3> interaction = SiteSearch.InteractionCells(map);
         foreach (Room room in map.regionGrid.AllRooms.ToList())
         {
             if (!room.ProperRoom || room.Role == null || room.Role == RoomRoleDefOf.None || room.Cells.EnumerableNullOrEmpty())
@@ -844,7 +858,7 @@ public static class Renovation
                         beds.Add(bed);
                     }
                 }
-                if (DecorCell(map, cell))
+                if (DecorCell(map, cell, interaction))
                 {
                     free.Add(cell);
                 }
@@ -989,7 +1003,12 @@ public static class Renovation
                     Benefit = occupants,
                 };
             }
-            if ((beauty < spec.BeautyMin || impressiveness < spec.ImpressMin) && piece != null && free.Count > 0)
+            RenovationProposal floor = RoomFlooring.Propose(map, room, ColonyMindComponent.For(map), needs);
+            if (floor != null)
+            {
+                yield return floor;
+            }
+            else if ((beauty < spec.BeautyMin || impressiveness < spec.ImpressMin) && piece != null && free.Count > 0)
             {
                 var materials = new List<RenovationMaterial>();
                 AddCost(materials, piece, pieceStuff, 1);

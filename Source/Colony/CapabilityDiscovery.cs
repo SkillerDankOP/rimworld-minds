@@ -298,7 +298,7 @@ internal sealed class CapabilityDiscovery
     private readonly Pawn pawn;
     private readonly DiscoveryLimits limits;
     private readonly List<Thing> items = new();
-    private readonly List<Plant> plants = new();
+    private readonly Dictionary<ThingDef, List<Plant>> plantsByProduct = new();
     private readonly List<Building> structures = new();
     private readonly List<Building> benches;
     private readonly Dictionary<int, string> access = new();
@@ -336,7 +336,14 @@ internal sealed class CapabilityDiscovery
             }
             else if (thing is Plant plant)
             {
-                plants.Add(plant);
+                if (plant.def.plant?.harvestedThingDef is ThingDef product)
+                {
+                    if (!plantsByProduct.TryGetValue(product, out List<Plant> plants))
+                    {
+                        plantsByProduct[product] = plants = new();
+                    }
+                    plants.Add(plant);
+                }
             }
             else
             {
@@ -502,7 +509,8 @@ internal sealed class CapabilityDiscovery
 
     private void Harvest(ThingDef product, StatDef stat)
     {
-        IEnumerable<Plant> nearest = plants.Where(p => p.def.plant?.harvestedThingDef == product)
+        if (!plantsByProduct.TryGetValue(product, out List<Plant> plants)) return;
+        IEnumerable<Plant> nearest = plants
             .OrderBy(p => p.HarvestableNow ? 0 : 1).ThenBy(p => p.Position.DistanceToSquared(pawn.Position)).ThenBy(p => p.thingIDNumber)
             .Take(limits.MaxHarvestTargets);
         foreach (Plant plant in nearest)
@@ -646,7 +654,7 @@ internal sealed class CapabilityDiscovery
                 result.PlacementChecks++;
                 if (cell.InBounds(pawn.Map) && !cell.Fogged(pawn.Map)
                     && pawn.CanReach(cell, PathEndMode.OnCell, Danger.Some)
-                    && GenConstruct.CanPlaceBlueprintAt(product, cell, rot, pawn.Map, stuffDef: stuff).Accepted)
+                    && BuildService.Placeable(pawn.Map, product, cell, rot, stuff))
                 {
                     proposal.Cell = new[] { cell.x, cell.z };
                     proposal.Rotation = rot.AsInt;

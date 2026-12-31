@@ -83,7 +83,7 @@ public class PlannerWeightsTests
         ConcernWeights weights = PlannerWeights.Concern;
         foreach (string kind in Concerns.Kinds)
         {
-            float utility = Concerns.Base(kind, steady, weights, PlannerWeights.Supply, PlannerWeights.Crisis, PlannerWeights.Schedule);
+            float utility = Concerns.Base(kind, steady, weights, PlannerWeights.Supply, PlannerWeights.Crisis);
             float threshold = Concerns.Threshold(kind, weights);
             Assert.True(utility < threshold, $"{kind} fires in a steady colony: utility {utility} against threshold {threshold}");
         }
@@ -103,14 +103,14 @@ public class PlannerWeightsTests
             FoodDemand = 1f,
             FoodOptions = 1,
         };
-        float asking = Concerns.Base(Concerns.Food, desert, weights, PlannerWeights.Supply, PlannerWeights.Crisis, PlannerWeights.Schedule);
+        float asking = Concerns.Base(Concerns.Food, desert, weights, PlannerWeights.Supply, PlannerWeights.Crisis);
         Assert.True(asking >= Concerns.Threshold(Concerns.Food, weights), "a colony with no food kept the food concern silent while it starved");
         desert.FoodOptions = 0;
-        float blocked = Concerns.Base(Concerns.Food, desert, weights, PlannerWeights.Supply, PlannerWeights.Crisis, PlannerWeights.Schedule);
+        float blocked = Concerns.Base(Concerns.Food, desert, weights, PlannerWeights.Supply, PlannerWeights.Crisis);
         Assert.True(blocked < Concerns.Threshold(Concerns.Food, weights), $"a colony with no feasible food action kept asking: utility {blocked}");
         desert.FoodOptions = 1;
         desert.FoodDemand = 0.05f;
-        float covered = Concerns.Base(Concerns.Food, desert, weights, PlannerWeights.Supply, PlannerWeights.Crisis, PlannerWeights.Schedule);
+        float covered = Concerns.Base(Concerns.Food, desert, weights, PlannerWeights.Supply, PlannerWeights.Crisis);
         Assert.True(covered < Concerns.Threshold(Concerns.Food, weights), $"a colony a few hours short re-armed every pawn onto food: utility {covered}");
     }
 

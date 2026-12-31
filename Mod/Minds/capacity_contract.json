@@ -7,8 +7,14 @@
   "max_benches":32,"max_recipes":16,"max_bill_count":50,"max_production_options":8,"production_observe_ticks":2500,
   "land_cost":0.25,"scarcity_weight":4,"material_cost":0.02,"effort_scale_ticks":2500,
   "zone_cost":0.25,"reuse_factor":0.5,"construction_cost":1,"bill_cost":0.25,"travel_cost":0.01,"urgent_demand":0.8,
+  "acute_metrics":["food","rest"],"overrun_window":64,
   "max_plans":3,"domain_plans":{"storage":1,"production":1,"acquisition":2},
   "acquisition":{"timeout_ticks":180000,"max_depth":4,"max_expansions":96,"max_targets":12,"max_demands":8,
     "max_alternatives":8,"max_stalls":64,"max_ineffective":32,"want_ticks":15000,"release_ticks":60000,
-    "max_cost":40,"harvest_cost":0.5,"hunt_cost":2,"trade_cost":1,"unlock_cost":0.25,"sow_cost":1}
+    "max_cost":40,"harvest_cost":0.5,"hunt_cost":2,"trade_cost":1,"unlock_cost":0.25,"sow_cost":1},
+  "shelter":{"horizon_days":30,"margin":4,"lead_days":2,"work_safety":1.5,"fuel_reserve_days":1,"stretch_cap_days":15,
+    "min_build_share":0.15,"rate_window_ticks":60000,"assess_ticks":2500,"secure_ticks":2500,"lend_builders":2,
+    "max_heat_devices":4,"cells_per_sleeper":5},
+  "power":{"unit_watts":100,"margin":1.15,"wind_share":0.4,"shed_ticks":2500},
+  "infirmary":{"min_cleanliness":-0.5,"near_quarters":20,"min_temperature":12,"lamp_radius":5,"fuel_days":5,"horizon_days":15,"fit_ticks":2500}
 }
